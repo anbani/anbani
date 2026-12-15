@@ -16,7 +16,8 @@ SEMVER = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A
 V = r'"([^"]+)"'
 
 def _lock_entry(key: str, name: str) -> str:
-    return rf'(\n    "{re.escape(key)}": \{{\n      "name": "{re.escape(name)}",\n      "version": ){V}'
+    # npm writes "name" only when it differs from the workspace folder (anbani/ omits it, textart/ keeps it).
+    return rf'(\n    "{re.escape(key)}": \{{\n(?:      "name": "{re.escape(name)}",\n)?      "version": ){V}'
 
 def _rust_members(root) -> list[str]:
     cargo = tomllib.loads((root / "packages/rs/Cargo.toml").read_text(encoding="utf-8"))

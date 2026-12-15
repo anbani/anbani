@@ -11,5 +11,9 @@
   },
   "devDependencies": {
     "yaml": "^2.1.1"
+  },
+  "overrides": {
+    "glob": "^14.0.9",
+    "minimatch": "^11.0.13"
   }
 }

@@ -68,7 +68,7 @@ jobs:
       - uses: actions/setup-python@v7
         with: {python-version: "3.12"}
       - uses: actions/setup-node@v7
-        with: {node-version: "18"}
+        with: {node-version: "20"}
       - uses: actions/cache@v6
         if: needs.gate.outputs.family == 'rs'
         with:
