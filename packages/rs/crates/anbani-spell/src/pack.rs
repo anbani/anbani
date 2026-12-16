@@ -20,16 +20,17 @@ pub struct Pinned {
     pub files: &'static [(&'static str, &'static str)],
 }
 
-/// The pack `anbani data fetch spell` installs (Anbani.Data.Spellcheck `make licensed`: Hunspell `ka_GE` + the
-/// Anbani wordlist): 484 792 words, 124 457 states, 2.0 MB.
+/// The pack `anbani data fetch spell` installs (Hunspell `ka_GE`, the Anbani wordlist and Georgian headword
+/// lists, membership only): 559 046 words, 159 675 states, 2.6 MB.
+/// Published with its `SOURCES.md` as release assets of the public anbani/anbani repo, so the fetch needs no token.
 pub const SPELL: Pinned = Pinned {
-    repo: "OdyssevsCom/Anbani.Data.Spellcheck",
-    tag: "spell-ka-licensed-30c0630d0bb5",
+    repo: "anbani/anbani",
+    tag: "spell-ka-licensed-13fcea52fb01",
     files: &[
-        ("spellcheck.bin", "30c0630d0bb50a1d065a873711dab9efb8f7584b624f50b73fe1959a4203f8dc"),
-        ("spellcheck.meta.json", "23a93be797b4264a629df2b432b8ac1f35adbf72718aec465d543036ad5706c9"),
+        ("spellcheck.bin", "13fcea52fb018cad4f7c50edc5ddb9cb64b4dc778c2b77661a6bfc88bf2a6c46"),
+        ("spellcheck.meta.json", "611516b324e77f53f4c7c2c0d7548239f1f3445b1e326cb5cf8142d72c061574"),
         ("spellcheck.freq.txt", "3d8d2b2e20fdd22be72eda67ecf65ab3c809038a2ab2c3d52127577aa42b7305"),
-        ("SOURCES.md", "79c0f12907cba0128c014bab402741d34aa97325010f1753304625e6a3598a3c"),
+        ("SOURCES.md", "3ebf2c019c1813b2e6e8cfafbb7bd2809ad3bee369705ee92de630a9f0e8b14e"),
     ],
 };
 

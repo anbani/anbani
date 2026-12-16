@@ -17,7 +17,7 @@ fn the_published_pack_loads_and_matches_its_pins() {
         pack::verify_file(&dir, file, sha).expect("pinned");
     }
     let s = pack::load(&dir).expect("loads");
-    assert_eq!(s.dawg().states(), 124_457);
+    assert_eq!(s.dawg().states(), 159_675);
     for w in ["სახლი", "საქართველო", "წიგნი", "ᲛᲐᲜᲥᲐᲜᲐ"] {
         assert!(s.check(w), "{w}");
     }
@@ -31,7 +31,7 @@ fn the_published_pack_round_trips_through_the_rust_builder() {
     let dir = pack_dir().expect("ANBANI_SPELL_PACK");
     let s = pack::load(&dir).expect("loads");
     let words = s.dawg().words();
-    assert_eq!(words.len(), 484_792);
+    assert_eq!(words.len(), 559_046);
     let (blob, _) = anbani_spell::build(words.iter().map(String::as_str)).expect("builds");
     assert_eq!(pack::sha256_hex(&blob), pack::SPELL.files[0].1);
 }
