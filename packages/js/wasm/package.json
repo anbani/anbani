@@ -9,7 +9,7 @@
   "files": ["index.js", "index.d.ts", "anbani_wasm.js", "anbani_wasm.d.ts", "anbani_wasm_bg.wasm", "anbani_wasm_bg.wasm.d.ts", "LICENSE", "NOTICE"],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Anbani/anbani.git",
+    "url": "git+https://github.com/anbani/anbani.git",
     "directory": "packages/js/wasm"
   },
   "bugs": {"url": "https://github.com/Anbani/anbani/issues"},

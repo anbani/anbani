@@ -4,7 +4,7 @@
   "description": "Text Art Generator by Anbani.ge",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Anbani/anbani.git",
+    "url": "git+https://github.com/anbani/anbani.git",
     "directory": "packages/js/textart"
   },
   "homepage": "https://anbani.ge/textart",
