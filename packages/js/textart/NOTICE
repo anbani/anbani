@@ -30,6 +30,24 @@ common/data/textart/BlockFont/BlockShadow.yml — GPL-3 (YAML declaration); GPL-
 common/data/textart/BlockFont/BlockSmall.yml — GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)
   https://github.com/Anbani/TextArt/blob/2cd6fe429b0bee07aea29e5c9bce3f96be3dce84/src/fonts/BlockFont/BlockSmall.yml
   Giorgi Gachechiladze / Anbani.ge; original author/license metadata retained in definitions.
+common/data/textart/BlockFont/BlockBackslash.yml — GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)
+  Drawn by Gemini 4 Neon (Google) with Giorgi Gachechiladze (art direction, curation and selection), 2026.
+common/data/textart/BlockFont/BlockBurin.yml — GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)
+  Drawn by GPT-6.2 Astra (OpenAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026. Letterform source: Anbani Pixel (OFL-1.1), Giorgi Gachechiladze.
+common/data/textart/BlockFont/BlockChrdili.yml — GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)
+  Drawn by Grok 4.7 (xAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026.
+common/data/textart/BlockFont/BlockCloison.yml — GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)
+  Drawn by GPT-6.2 Astra (OpenAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026. Letterform source: Anbani Pixel (OFL-1.1), Giorgi Gachechiladze.
+common/data/textart/BlockFont/BlockFootlights.yml — GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)
+  Drawn by GPT-6.2 Astra (OpenAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026. Letterform source: Anbani Pixel (OFL-1.1), Giorgi Gachechiladze.
+common/data/textart/BlockFont/BlockScene.yml — GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)
+  Drawn by Claude Fable 5.2 (Anthropic) with Giorgi Gachechiladze (art direction, curation and selection), 2026.
+common/data/textart/BlockFont/BlockStipple.yml — GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)
+  Drawn by Claude Fable 5.2 (Anthropic) with Giorgi Gachechiladze (art direction, curation and selection), 2026.
+common/data/textart/BlockFont/BlockSundial.yml — GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)
+  Drawn by Gemini 4 Neon (Google) with Giorgi Gachechiladze (art direction, curation and selection), 2026.
+common/data/textart/BlockFont/BlockWireframe.yml — GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)
+  Drawn by Claude Fable 5.2 (Anthropic) with Giorgi Gachechiladze (art direction, curation and selection), 2026.
 common/data/textart/LineFont/LinesDouble.yml — GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)
   https://github.com/Anbani/TextArt/blob/2cd6fe429b0bee07aea29e5c9bce3f96be3dce84/src/fonts/LineFont/LinesDouble.yml
   Giorgi Gachechiladze / Anbani.ge; original author/license metadata retained in definitions.

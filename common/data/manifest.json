@@ -213,6 +213,87 @@
       "notice": "Giorgi Gachechiladze / Anbani.ge; original author/license metadata retained in definitions."
     },
     {
+      "path": "data/textart/BlockFont/BlockBackslash.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by Gemini 4 Neon (Google) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
+      "path": "data/textart/BlockFont/BlockBurin.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by GPT-6.2 Astra (OpenAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026. Letterform source: Anbani Pixel (OFL-1.1), Giorgi Gachechiladze."
+    },
+    {
+      "path": "data/textart/BlockFont/BlockChrdili.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by Grok 4.7 (xAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
+      "path": "data/textart/BlockFont/BlockCloison.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by GPT-6.2 Astra (OpenAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026. Letterform source: Anbani Pixel (OFL-1.1), Giorgi Gachechiladze."
+    },
+    {
+      "path": "data/textart/BlockFont/BlockFootlights.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by GPT-6.2 Astra (OpenAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026. Letterform source: Anbani Pixel (OFL-1.1), Giorgi Gachechiladze."
+    },
+    {
+      "path": "data/textart/BlockFont/BlockScene.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by Claude Fable 5.2 (Anthropic) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
+      "path": "data/textart/BlockFont/BlockStipple.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by Claude Fable 5.2 (Anthropic) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
+      "path": "data/textart/BlockFont/BlockSundial.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by Gemini 4 Neon (Google) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
+      "path": "data/textart/BlockFont/BlockWireframe.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by Claude Fable 5.2 (Anthropic) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
       "path": "data/textart/LineFont/LinesDouble.yml",
       "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
       "origin": {

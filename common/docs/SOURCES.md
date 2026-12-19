@@ -7,7 +7,7 @@ every input with its licence and notice, and `packages/py/tools/gen.py` copies t
 |---|---|---|---|
 | Alphabet tables, contractions, ambigrams | Anbani (`common/data/scripts`, `common/data/nlp`) | GPL, per manifest entry | generated package copies |
 | Lorem lists | anbani.py | GPL-3 | embedded |
-| TextArt fonts | Anbani/TextArt | GPL-3.0-or-later | embedded |
+| TextArt fonts | Anbani/TextArt and TextArt Forge (individual credits in the manifest and YAML) | GPL-3.0-or-later | embedded |
 | Homoglyph ranks | Anbani/homoglyph | MIT | embedded |
 | Spellcheck pack | ka_GE dictionary (Bumbeishvili, MIT), Crúbadán (CC BY 4.0), Anbani word list (GPL-3) | MIT + CC BY 4.0 + GPL-3 | downloadable pack with its own `SOURCES.md`, pinned by SHA-256 |
 | Noun declension rules | en.wiktionary `Module:ka-decl-noun`, revision 91771732 | CC BY-SA 4.0 | rules reimplemented, no code copied |
