@@ -302,10 +302,12 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # RUST_CRATES_ONLY pauses the Rust binding publishers and finalization while Cargo is bootstrapped.
   publish-npm-platforms-bootstrap:
     needs: [gate, prepare]
     if: >-
       always() && !cancelled() && needs.prepare.result == 'success' &&
+      (needs.gate.outputs.family != 'rs' || vars.RUST_CRATES_ONLY != 'true') &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
       contains(needs.prepare.outputs.missing_files, '"registry":"npm"') && needs.gate.outputs.family == 'rs' && contains(needs.prepare.outputs.bootstrap_required, '"registry":"npm"')
     runs-on: ubuntu-24.04
@@ -342,6 +344,7 @@ jobs:
     needs: [gate, prepare, publish-npm-platforms-bootstrap]
     if: >-
       always() && !cancelled() && needs.prepare.result == 'success' &&
+      (needs.gate.outputs.family != 'rs' || vars.RUST_CRATES_ONLY != 'true') &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
       contains(needs.prepare.outputs.missing_files, '"registry":"npm"')
     runs-on: ubuntu-24.04
@@ -377,6 +380,7 @@ jobs:
     needs: [gate, prepare, publish-npm-platforms-bootstrap, publish-npm-platforms-normal]
     if: >-
       always() && !cancelled() && needs.prepare.result == 'success' &&
+      (needs.gate.outputs.family != 'rs' || vars.RUST_CRATES_ONLY != 'true') &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
       contains(needs.prepare.outputs.missing_files, '"package":"@anbani/native"') && contains(needs.prepare.outputs.bootstrap_required, '"package":"@anbani/native"')
     runs-on: ubuntu-24.04
@@ -413,6 +417,7 @@ jobs:
     needs: [gate, prepare, publish-npm-platforms-bootstrap, publish-npm-platforms-normal, publish-npm-root-bootstrap]
     if: >-
       always() && !cancelled() && needs.prepare.result == 'success' &&
+      (needs.gate.outputs.family != 'rs' || vars.RUST_CRATES_ONLY != 'true') &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
       contains(needs.prepare.outputs.missing_files, '"package":"@anbani/native"') && !contains(needs.prepare.outputs.bootstrap_required, '"package":"@anbani/native"')
     runs-on: ubuntu-24.04
@@ -448,6 +453,7 @@ jobs:
     needs: [gate, prepare, publish-npm-platforms-bootstrap, publish-npm-platforms-normal, publish-npm-root-bootstrap, publish-npm-root-normal]
     if: >-
       always() && !cancelled() && needs.prepare.result == 'success' &&
+      (needs.gate.outputs.family != 'rs' || vars.RUST_CRATES_ONLY != 'true') &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
       contains(needs.prepare.outputs.missing_files, '"package":"@anbani/wasm"') && contains(needs.prepare.outputs.bootstrap_required, '"package":"@anbani/wasm"')
     runs-on: ubuntu-24.04
@@ -484,6 +490,7 @@ jobs:
     needs: [gate, prepare, publish-npm-platforms-bootstrap, publish-npm-platforms-normal, publish-npm-root-bootstrap, publish-npm-root-normal, publish-npm-wasm-bootstrap]
     if: >-
       always() && !cancelled() && needs.prepare.result == 'success' &&
+      (needs.gate.outputs.family != 'rs' || vars.RUST_CRATES_ONLY != 'true') &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
       contains(needs.prepare.outputs.missing_files, '"package":"@anbani/wasm"') && !contains(needs.prepare.outputs.bootstrap_required, '"package":"@anbani/wasm"')
     runs-on: ubuntu-24.04
@@ -1011,6 +1018,7 @@ jobs:
     needs: [gate, prepare]
     if: >-
       always() && !cancelled() && needs.prepare.result == 'success' &&
+      (needs.gate.outputs.family != 'rs' || vars.RUST_CRATES_ONLY != 'true') &&
       contains(needs.prepare.outputs.missing_files, '"registry":"pypi"')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -1049,6 +1057,7 @@ jobs:
     needs: [gate, prepare, publish-npm-platforms-bootstrap, publish-npm-platforms-normal, publish-npm-root-bootstrap, publish-npm-root-normal, publish-npm-wasm-bootstrap, publish-npm-wasm-normal, publish-crates-core-bootstrap, publish-crates-core-normal, publish-crates-api-bootstrap, publish-crates-api-normal, publish-crates-spell-bootstrap, publish-crates-spell-normal, publish-crates-tui-bootstrap, publish-crates-tui-normal, publish-crates-mcp-bootstrap, publish-crates-mcp-normal, publish-crates-cli-bootstrap, publish-crates-cli-normal, publish-pypi]
     if: >-
       always() && !cancelled() && needs.prepare.result == 'success' &&
+      (needs.gate.outputs.family != 'rs' || vars.RUST_CRATES_ONLY != 'true') &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
