@@ -8,6 +8,15 @@ SPEC = importlib.util.spec_from_file_location("anbani_publish", Path(__file__).r
 publisher = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(publisher)
 
+class ReleaseRepositoryTests(unittest.TestCase):
+    def test_owner_case_from_github_matches(self):
+        for name in ("anbani/anbani", "Anbani/anbani", "ANBANI/Anbani"):
+            self.assertTrue(publisher.is_release_repository(name))
+
+    def test_other_repositories_and_missing_names_do_not(self):
+        for name in (None, "", "anbani/anbani.js", "example/another-repo", "evil/anbani"):
+            self.assertFalse(publisher.is_release_repository(name))
+
 class PublicationWindowTests(unittest.TestCase):
     def test_failed_job_resume_uses_attempt_start_not_expired_prepare(self):
         attempt = {"head_sha": "a" * 40, "run_started_at": "2026-11-05T19:00:00Z"}

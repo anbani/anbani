@@ -164,11 +164,15 @@ def stage_pypi(args, data):
             stream.write(f"count={len(files)}\n")
     print(json.dumps({"files": files, "count": len(files)}))
 
+def is_release_repository(name):
+    # GitHub reports owner and repository names with their stored casing.
+    return isinstance(name, str) and name.casefold() == "anbani/anbani"
+
 def publication_attempt():
     attempt = int(os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
     if attempt == 1:
         return None
-    if attempt < 1 or os.environ.get("GITHUB_REPOSITORY") != "Anbani/anbani":
+    if attempt < 1 or not is_release_repository(os.environ.get("GITHUB_REPOSITORY")):
         raise ValueError("publication rerun must belong to Anbani/anbani")
     run_id = os.environ.get("GITHUB_RUN_ID", "")
     if not re.fullmatch(r"[1-9][0-9]*", run_id):
@@ -190,7 +194,7 @@ def publication_attempt():
     document = json.loads(payload)
     if (document.get("id") != int(run_id)
             or document.get("run_attempt") != attempt
-            or document.get("repository", {}).get("full_name") != "Anbani/anbani"):
+            or not is_release_repository(document.get("repository", {}).get("full_name"))):
         raise ValueError("GitHub run-attempt identity mismatch")
     return document
 
