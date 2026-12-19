@@ -74,6 +74,9 @@ textArt.keys
 //   'Anbani Block Regular', 'Anbani Block Small',
 //   'Anbani Block Shadow',  'Anbani Block Shaded', 'Anbani Block Dotted',
 //   'Anbani Cross-Stitch',
+//   'Anbani Scene',        'Anbani Stipple',      'Anbani Wireframe',
+//   'Anbani Burin',        'Anbani Cloison',      'Anbani Footlights',
+//   'Anbani Backslash',    'Anbani Sundial',      'Anbani Chrdili',
 //   'Anbani Lines Double',  'Anbani Lines Thin',   'Anbani Lines Light',
 //   'Anbani Sample Style'
 // ]
@@ -131,6 +134,24 @@ textArt.fonts['Anbani Block Regular'].author
 textArt.fonts['Anbani Block Regular'].contact
 // https://github.com/georgegach
 ```
+
+### Fonts designed with AI models
+
+Nine fonts added in 1.9.0 were drawn by AI models and art-directed, curated and picked by Giorgi Gachechiladze. Each font's `author.name` credits both:
+
+| Font | Model | Style |
+|---|---|---|
+| Anbani Scene | Claude Fable 5.2 (Anthropic) | ANSI-scene greyscale, lit from one side |
+| Anbani Stipple | Claude Fable 5.2 (Anthropic) | inflated braille stipple |
+| Anbani Wireframe | Claude Fable 5.2 (Anthropic) | transparent extruded wireframe |
+| Anbani Burin | GPT-6.2 Astra (OpenAI) | engraved banknote hatching |
+| Anbani Cloison | GPT-6.2 Astra (OpenAI) | cloisonné enamel (minankari) cells |
+| Anbani Footlights | GPT-6.2 Astra (OpenAI) | one-point perspective |
+| Anbani Backslash | Gemini 4 Neon (Google) | ASCII oblique extrusion |
+| Anbani Sundial | Gemini 4 Neon (Google) | long cast shadow |
+| Anbani Chrdili | Grok 4.7 (xAI) | ASCII cast shadow fading in density (chrdili: shadow) |
+
+Burin, Cloison and Footlights take their letterforms from Anbani Pixel (OFL-1.1) by Giorgi Gachechiladze.
 
 Alternatively you can import `anbani-textart` in `CommonJS` enviroment as well:
 

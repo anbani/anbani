@@ -161,10 +161,10 @@ fn art_renders_each_input_line_as_its_own_block() {
 }
 
 #[test]
-fn art_lists_the_twelve_textart_fonts() {
+fn art_lists_the_twenty_one_textart_fonts() {
     let (out, _, code) = anbani(&["art", "--list-fonts"], None);
     let v: serde_json::Value = serde_json::from_str(&out).expect("json");
-    assert_eq!((code, v.as_array().map(Vec::len)), (0, Some(12)));
+    assert_eq!((code, v.as_array().map(Vec::len)), (0, Some(21)));
 }
 
 #[test]

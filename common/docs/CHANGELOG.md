@@ -2,6 +2,13 @@
 
 Per-package history before 4.0 is in each package's README.
 
+## 1.9.0 (anbani-textart)
+
+- Nine new block fonts: Anbani Scene, Stipple, Wireframe, Burin, Cloison, Footlights, Backslash, Sundial and
+  Chrdili. AI models drew them in the textart-forge benchmark; Giorgi Gachechiladze art-directed and picked them.
+  Each font credits both in `author.name` (for example `Giorgi Gachechiladze & GPT-6.2 Astra`). The Rust core
+  (`anbani-core` art) carries them too.
+
 ## 4.0.0 (anbani JS, Python, Rust) · 1.8.1 (anbani-textart)
 
 - One repository for the Georgian alphabet libraries: `packages/js`, `packages/py` and `packages/rs`, with shared
