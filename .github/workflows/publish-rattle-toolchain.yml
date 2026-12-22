@@ -1,0 +1,102 @@
+name: publish-rattle-toolchain
+
+on:
+  workflow_run:
+    workflows: [rattle-toolchain]
+    branches: [main]
+    types: [completed]
+
+permissions: {}
+concurrency:
+  group: publish-rattle-toolchain
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: {actions: read, contents: write}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: rattle-compiler-qualified
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/qualified
+      - name: Verify trusted qualification and preserve immutable compiler bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$SOURCE_SHA" refs/remotes/origin/main
+          lock=packages/rattle/toolchain.lock.json
+          lock_hash=$(sha256sum "$lock" | cut -d' ' -f1)
+          upstream=$(jq -er .upstream.commit "$lock")
+          bundle="$RUNNER_TEMP/qualified"
+          files=(LICENSE NOTICE SHA256SUMS bootstrap-notices.md compiler.json qualification.json rattle rattle-NOTICE)
+          for file in "${files[@]}"; do
+            [[ -f "$bundle/$file" && ! -L "$bundle/$file" ]]
+          done
+          [[ "$(find "$bundle" -mindepth 1 -maxdepth 1 | wc -l)" -eq "${#files[@]}" ]]
+          (cd "$bundle" && sha256sum --check SHA256SUMS)
+          compiler_hash=$(sha256sum "$bundle/rattle" | cut -d' ' -f1)
+          jq -e --arg lock "$lock_hash" --arg upstream "$upstream" --arg compiler "$compiler_hash" \
+            --arg source "$SOURCE_SHA" --arg run "$RUN_ID" \
+            '.schema == 1 and .lock_sha256 == $lock and .upstream_commit == $upstream and
+              .compiler_sha256 == $compiler and .anbani_source_sha == $source and
+              .github_run_id == $run and .bootstrap_stage_4_5_equal == true' "$bundle/compiler.json"
+          jq -e --arg source "$SOURCE_SHA" --arg run "$RUN_ID" \
+            '.schema == 1 and .anbani_source_sha == $source and .github_run_id == $run and
+              .upstream_cat == true and .upstream_stack_test == true and .external_consumer == true' \
+            "$bundle/qualification.json"
+          tag="rattle-toolchain-$lock_hash"
+          archive="$RUNNER_TEMP/rattle-compiler-x86_64-linux.tar.gz"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+            -C "$bundle" -cf - "${files[@]}" | gzip -n > "$archive"
+          if ! gh release view -R Anbani/anbani "$tag" --json tagName > /dev/null; then
+            gh release create -R Anbani/anbani "$tag" "$archive" --target "$SOURCE_SHA" --draft \
+              --prerelease --latest=false --title "Pinned Rattle toolchain $upstream" \
+              --notes "Qualified from Anbani source $SOURCE_SHA, workflow run $RUN_ID. Includes upstream notices and checksums."
+          fi
+          release_info=$(gh release view -R Anbani/anbani "$tag" --json isDraft,assets)
+          asset=$(basename "$archive")
+          jq -e --arg asset "$asset" 'all(.assets[]; .name == $asset)' <<< "$release_info"
+          if [[ "$(jq '.assets | length' <<< "$release_info")" == 0 ]]; then
+            [[ "$(jq -r .isDraft <<< "$release_info")" == true ]]
+            gh release upload -R Anbani/anbani "$tag" "$archive"
+          fi
+          stored="$RUNNER_TEMP/stored"
+          mkdir "$stored"
+          gh release download -R Anbani/anbani "$tag" --pattern "$asset" --dir "$stored"
+          cmp "$archive" "$stored/$asset"
+          if [[ "$(jq -r .isDraft <<< "$release_info")" == true ]]; then
+            gh release edit -R Anbani/anbani "$tag" --draft=false --latest=false
+          fi
+          [[ "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" == "$SOURCE_SHA" ]]
+          curl --fail --silent --show-error --location --proto '=https' --retry 3 \
+            "https://github.com/anbani/anbani/releases/download/$tag/$asset" -o "$stored/public.tar.gz"
+          cmp "$archive" "$stored/public.tar.gz"
+          asset_hash=$(sha256sum "$archive" | cut -d' ' -f1)
+          jq -n --arg upstream "$upstream" --arg lock "$lock_hash" --arg compiler "$compiler_hash" \
+            --arg hash "$asset_hash" --arg run "$RUN_ID" \
+            --arg url "https://github.com/anbani/anbani/releases/download/$tag/$(basename "$archive")" \
+            '{schema:1, upstream_commit:$upstream, toolchain_lock_sha256:$lock, compiler_sha256:$compiler,
+              asset_url:$url, asset_sha256:$hash, qualification_run_id:$run}' > "$RUNNER_TEMP/compiler.lock.json"
+          cat "$RUNNER_TEMP/compiler.lock.json"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: rattle-compiler-lock
+          path: ${{ runner.temp }}/compiler.lock.json
+          if-no-files-found: error
+          retention-days: 14
