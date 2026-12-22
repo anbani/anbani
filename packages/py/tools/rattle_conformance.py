@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Run the declared Rattle CLI capabilities against the shared fixtures."""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import subprocess
+
+from conformance import load_fixtures, run
+from repo_paths import REPO_ROOT
+
+
+class DomainError(ValueError):
+    """The executable rejected a request according to its operation contract."""
+
+
+def select_fixtures(support: dict, fixtures: list) -> list:
+    operations = support.get("operations")
+    if support.get("schema") != 1 or support.get("status") not in {"preview", "stable"}:
+        raise ValueError("invalid Rattle support schema or status")
+    if not isinstance(operations, list) or not operations or any(type(op) is not str for op in operations):
+        raise ValueError("Rattle operation list must contain strings")
+    requested = set(operations)
+    if len(requested) != len(operations):
+        raise ValueError("Rattle support contains duplicate operation IDs")
+    available = {vector["id"] for _, data in fixtures for vector in data["vectors"]}
+    if not requested <= available:
+        raise ValueError(f"Rattle support declares unknown operations: {sorted(requested - available)}")
+    if support["status"] == "stable" and requested != available:
+        raise ValueError(f"stable Rattle support is missing operations: {sorted(available - requested)}")
+    selected = [(name, {**data, "vectors": [vector for vector in data["vectors"] if vector["id"] in requested]})
+                for name, data in fixtures]
+    print(f"Rattle coverage: {len(requested)}/{len(available)} operations")
+    return selected
+
+
+def call_cli(executable: Path, operation: str, args: list):
+    arguments = [arg if isinstance(arg, str) else json.dumps(arg, ensure_ascii=False, separators=(",", ":")) for arg in args]
+    if arguments and isinstance(args[0], str):
+        command = [str(executable), "call-stdin", operation, *arguments[1:]]
+        stdin = arguments[0]
+    else:
+        command = [str(executable), "call", operation, *arguments]
+        stdin = ""
+    process = subprocess.run(command, input=stdin, capture_output=True,
+                             encoding="utf-8", timeout=60, check=False)
+    if process.returncode == 2:
+        raise DomainError(process.stderr.strip() or "operation rejected")
+    if process.returncode != 0:
+        raise RuntimeError(f"Rattle CLI failed with status {process.returncode}: {process.stderr.strip()}")
+    return json.loads(process.stdout)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cli", type=Path, required=True)
+    parser.add_argument("--support", type=Path, default=REPO_ROOT / "packages/rattle/support.json")
+    parser.add_argument("--spec-dir", type=Path, default=REPO_ROOT / "common/spec")
+    args = parser.parse_args()
+    support = json.loads(args.support.read_text(encoding="utf-8"))
+    try:
+        fixtures = select_fixtures(support, load_fixtures(["golden.json"], args.spec_dir))
+        executable = args.cli.resolve(strict=True)
+    except (OSError, ValueError) as error:
+        parser.exit(2, f"Rattle conformance setup failed: {error}\n")
+    return 0 if run("Rattle", lambda op, params: call_cli(executable, op, params), fixtures, DomainError) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

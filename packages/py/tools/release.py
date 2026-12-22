@@ -48,8 +48,8 @@ def require(condition, message):
         raise ReleaseError(message)
 
 def parse_tag(tag):
-    match = re.fullmatch(rf"(js|py|textart|rs)-v({SEMVER})", tag)
-    require(match is not None, "tag must be <js|py|textart|rs>-v<strict semver>")
+    match = re.fullmatch(rf"(js|py|textart|rs|rattle)-v({SEMVER})", tag)
+    require(match is not None, "tag must be <js|py|textart|rs|rattle>-v<strict semver>")
     family, version = match.groups()
     pre = version.split("+", 1)[0].partition("-")[2]
     require(not any(p.isdigit() and len(p) > 1 and p.startswith("0") for p in pre.split(".")), "numeric prerelease identifiers cannot have leading zeros")
@@ -233,6 +233,15 @@ def load_context(root, tag, api=None, *, check_remote=True):
     elif family == "py":
         project = toml("packages/py/anbani/pyproject.toml")["project"]
         require(project.get("name") == "anbani" and python_version(project.get("version")) == pypi_version(version), "tag version differs from Python manifest")
+    elif family == "rattle":
+        require(js("common/versions.json")["families"].get("rattle") == version, "tag version differs from Rattle contract version")
+        module = source("packages/rattle/MODULE.bazel").decode()
+        library = source("packages/rattle/anbani/src/lib.rt").decode()
+        require(f'module(name = "anbani", version = "{version}")' in module, "tag version differs from Rattle Bazel module")
+        require(f'pub const VERSION: &str = "{version}";' in library, "tag version differs from Rattle library")
+        operations = validate_rattle_support(js("packages/rattle/support.json"), js("common/spec/golden.json"), version)
+        if check_remote:
+            require_rattle_preview(operations)
     else:
         cargo = toml("packages/rs/Cargo.toml")
         require(cargo["workspace"]["package"]["version"] == version, "tag version differs from Rust workspace")
@@ -286,6 +295,8 @@ def family_items(context):
         packages = [("npm", "anbani" if family == "js" else "anbani-textart")]
     elif family == "py":
         packages = [("pypi", "anbani")]
+    elif family == "rattle":
+        packages = [("github", name) for name in rattle_asset_names(version)]
     else:
         packages = [("crates.io", name) for name in CRATES]
         packages += [("npm", "@anbani/native-" + key) for key in PLATFORMS]
@@ -424,6 +435,8 @@ def plan(context, registry=None):
                 "wasm": f"anbani-wasm-v{version}.tar.gz",
                 "c-header": f"anbani-c-header-v{version}.tar.gz",
             }
+            if context.family == "rattle":
+                expected = rattle_asset_names(version)
             for item in assets:
                 item["status"] = "present" if expected[item["package"]] in names else "missing"
     return result
@@ -460,8 +473,139 @@ def wheel_platform(filename):
     require(platforms == ["win_amd64"], "unsupported wheel platform")
     return "win_amd64"
 
+def rattle_asset_names(version):
+    prefix = f"anbani-rattle-v{version}"
+    return {
+        "rattle-source": f"{prefix}-src.tar.gz",
+        "rattle-cli": f"{prefix}-x86_64-v3-linux.tar.gz",
+        "rattle-proof-report": "proof-report.json",
+    }
+
+
+def validate_rattle_support(support, golden, version):
+    require(isinstance(support, dict) and support.get("schema") == 1 and support.get("platform") == "x86_64-v3-linux", "invalid Rattle support manifest")
+    operations = support.get("operations")
+    require(isinstance(operations, list) and operations and all(type(op) is str for op in operations), "invalid Rattle operation list")
+    requested = set(operations)
+    require(len(requested) == len(operations), "duplicate Rattle support operation")
+    available = {vector["id"] for vector in golden["vectors"]}
+    require(requested <= available, "Rattle support names an unknown shared operation")
+    prerelease = "-" in version.split("+", 1)[0]
+    status = support.get("status")
+    require((status == "preview" and prerelease) or (status == "stable" and not prerelease and requested == available), "Rattle preview/stable version or parity mismatch")
+    return requested
+
+
+def require_rattle_preview(operations):
+    minimum = {"core.classify", "core.convert", "core.interpret", "toolkit.numeric_value", "morse.encode", "morse.decode"}
+    require(minimum <= operations, "Rattle preview requires completed conversion, interpretation and Morse support")
+
+
+RATTLE_CHECKED_COMMANDS = (
+    "bazel build --define checked=off //anbani:anbani //cli:anbani_rattle",
+    "bazel test --define checked=off //anbani:anbani_test",
+)
+
+
+def rattle_proof_report(context, path):
+    report = json_read(path.read_bytes(), path.name)
+    require(isinstance(report, dict) and report.get("schema") == 1, "invalid Rattle proof report")
+    require(report.get("source_sha") == context.source_sha and report.get("version") == context.version, "Rattle proof report source/version mismatch")
+    require(report.get("platform") == "x86_64-v3-linux" and report.get("fresh_proofs") is True, "Rattle proof report lacks a fresh target verdict")
+    for key in ("compiler_sha256", "toolchain_lock_sha256", "binary_sha256"):
+        require(isinstance(report.get(key), str) and re.fullmatch(r"[0-9a-f]{64}", report[key]), f"invalid Rattle report {key}")
+    require(isinstance(report.get("upstream_commit"), str) and re.fullmatch(r"[0-9a-f]{40}", report["upstream_commit"]), "invalid Rattle upstream identity")
+    require(type(report.get("fixture_count")) is int and report["fixture_count"] > 0, "invalid Rattle fixture count")
+    require(isinstance(report.get("operations"), list) and all(type(op) is str for op in report["operations"]), "invalid Rattle report operations")
+    require(isinstance(report.get("claims"), list) and report["claims"] and all(type(claim) is str and claim for claim in report["claims"]), "Rattle proof report lacks claims")
+    require(report.get("negative_proof_control") is True, "Rattle proof report lacks a negative proof control")
+    require(report.get("checked_commands") == list(RATTLE_CHECKED_COMMANDS),
+            "Rattle proof report lacks the complete checked library, executable and test commands")
+    assumptions = report.get("assumptions")
+    require(isinstance(assumptions, dict) and assumptions.get("anbani_axioms") == [] and assumptions.get("foreign_dependencies") == [],
+            "Rattle proof report introduces assumptions or foreign dependencies")
+    require(assumptions.get("upstream_threat_model") ==
+            f"https://github.com/anthropics/rattle/blob/{report['upstream_commit']}/rattle/docs/THREAT_MODEL.md",
+            "Rattle proof report lacks the pinned upstream threat model")
+    return report
+
+
+def rattle_payload_identity(context, path):
+    names = rattle_asset_names(context.version)
+    package = next((key for key, value in names.items() if value == path.name), None)
+    require(package is not None, f"unexpected Rattle release asset: {path.name}")
+    if package == "rattle-proof-report":
+        rattle_proof_report(context, path)
+        return "github", package, "asset"
+    archive_members(path)
+    prefix = f"anbani-rattle-v{context.version}/"
+    with tarfile.open(path, "r:gz") as archive:
+        members = {member.name: member for member in archive.getmembers() if member.isfile()}
+        require(all(name.startswith(prefix) for name in members), "Rattle archive has an unexpected root directory")
+        required = {"README.md", "LICENSE", "NOTICE", "support.json"}
+        if package == "rattle-source":
+            required.update({"MODULE.bazel", ".bazelversion", "MODULE.bazel.lock", "toolchain.lock.json", "compiler.lock.json",
+                             "anbani/BUILD.bazel", "anbani/src/lib.rt", "anbani/specs/Lib.antt", "anbani/proofs/Lib.antt",
+                             "cli/BUILD.bazel", "cli/src/main.rt", "spec/golden.json", "examples/consumer/MODULE.bazel"})
+        else:
+            required.update({"anbani-rattle", "rattle-LICENSE", "rattle-NOTICE"})
+        require({prefix + name for name in required} <= set(members), "Rattle archive is missing required files")
+        if package == "rattle-cli":
+            member = members[prefix + "anbani-rattle"]
+            require(member.mode & 0o111 and member.size >= 64, "Rattle CLI is not a nonempty executable")
+            with archive.extractfile(member) as binary:
+                header = binary.read(64)
+            require(header[:6] == b"\x7fELF\x02\x01" and struct.unpack_from("<H", header, 18)[0] == 62, "Rattle CLI ELF architecture mismatch")
+    return "github", package, "asset"
+
+
+def validate_rattle_payload_set(context, artifacts):
+    names = rattle_asset_names(context.version)
+    prefix = f"anbani-rattle-v{context.version}/"
+    report = rattle_proof_report(context, artifacts / names["rattle-proof-report"])
+    with tarfile.open(artifacts / names["rattle-source"], "r:gz") as source:
+        support_bytes = source.extractfile(prefix + "support.json").read()
+        support = json_read(support_bytes, "Rattle support")
+        golden = json_read(source.extractfile(prefix + "spec/golden.json").read(), "Rattle golden fixtures")
+        operations = validate_rattle_support(support, golden, context.version)
+        lock = source.extractfile(prefix + "toolchain.lock.json").read()
+        compiler = json_read(source.extractfile(prefix + "compiler.lock.json").read(), "Rattle compiler lock")
+    require(set(report["operations"]) == operations and len(report["operations"]) == len(operations), "Rattle proof coverage differs from support manifest")
+    require(report["claims"] == support.get("proof_claims"), "Rattle proof claims differ from support manifest")
+    require(report["fixture_count"] == sum(vector["id"] in operations for vector in golden["vectors"]), "Rattle proof fixture count differs from support manifest")
+    require(hashlib.sha256(lock).hexdigest() == report["toolchain_lock_sha256"], "Rattle proof report toolchain lock mismatch")
+    require(json_read(lock, "Rattle toolchain lock")["upstream"]["commit"] == report["upstream_commit"], "Rattle proof upstream SHA mismatch")
+    require(compiler.get("compiler_sha256") == report["compiler_sha256"] and compiler.get("toolchain_lock_sha256") == report["toolchain_lock_sha256"], "Rattle proof compiler lock mismatch")
+    with tarfile.open(artifacts / names["rattle-cli"], "r:gz") as binary:
+        require(binary.extractfile(prefix + "support.json").read() == support_bytes, "Rattle source and binary support manifests differ")
+        with binary.extractfile(prefix + "anbani-rattle") as executable:
+            require(hashlib.file_digest(executable, "sha256").hexdigest() == report["binary_sha256"], "Rattle proof report does not identify the packaged executable")
+
+
+def validate_rattle_consumer(context, artifacts, report):
+    require(isinstance(report, dict) and report.get("schema") == 1, "invalid Rattle consumer report")
+    require(report.get("source_sha") == context.source_sha and report.get("version") == context.version, "Rattle consumer report source/version mismatch")
+    require(report.get("manifest_sha256") == digest(artifacts / MANIFEST), "Rattle consumer report refers to different stored payloads")
+    require(all(report.get(key) is True for key in ("binary_conformance", "external_source", "negative_input")), "Rattle consumer checks are incomplete")
+
+
+def rattle_release_body(context, report):
+    operations = "\n".join(f"- `{operation}`" for operation in report["operations"])
+    claims = "\n".join(f"- {claim}" for claim in report["claims"])
+    return (f"Source commit `{context.source_sha}`\n\n"
+            f"Linux x86-64-v3 native Rattle library and CLI. The compiler is pinned to upstream `{report['upstream_commit']}`.\n\n"
+            f"## Supported operations\n\n{operations}\n\n"
+            f"## Proof claims\n\n{claims}\n\n"
+            f"{report['fixture_count']} canonical vectors and fresh downloaded binary/source consumer checks passed. "
+            "See proof-report.json, release-manifest.json and SHA256SUMS for build evidence and digests.\n\n"
+            "Rattle is an upstream research preview. See its [threat model](https://github.com/anthropics/rattle/blob/"
+            f"{report['upstream_commit']}/rattle/docs/THREAT_MODEL.md) for assumptions and limitations.")
+
+
 def payload_identity(context, path):
     version = context.version
+    if context.family == "rattle":
+        return rattle_payload_identity(context, path)
     if path.name.endswith(".whl"):
         try:
             with zipfile.ZipFile(path) as archive:
@@ -604,6 +748,8 @@ def inspect_payloads(context, artifacts):
     for (registry, package), roles in seen.items():
         required = ({"sdist"} | WHEEL_PLATFORMS) if context.family == "rs" and registry == "pypi" else ({"sdist", "wheel"} if registry == "pypi" else {"crate"} if registry == "crates.io" else {"npm"} if registry == "npm" else {"asset"})
         require(roles == required, f"incomplete or unsupported payload roles: {package}; expected {sorted(required)}")
+    if context.family == "rattle":
+        validate_rattle_payload_set(context, artifacts)
     return files
 
 def create_manifest(context, artifacts):
@@ -699,7 +845,7 @@ def prepare(context, artifacts, registry=None):
     state = selection(context, registry)
     release = context.api.release(context.tag)
     if release is not None:
-        require(release.get("draft") is True, "release is already public; use verify/finalize for confirmation")
+        require(release.get("draft") is True or context.family == "rattle", "release is already public; use verify/finalize for confirmation")
         with tempfile.TemporaryDirectory(prefix="anbani-stored-") as temporary:
             stored = Path(temporary).resolve()
             if download_draft(context, release, stored):
@@ -708,6 +854,7 @@ def prepare(context, artifacts, registry=None):
                 validate_manifest(context, artifacts)
                 result["release_id"] = release["id"]
                 return result
+        require(release.get("draft") is True, "published release is incomplete; assets are immutable")
     require(all(i["status"] == "missing" for i in state["items"] if i["registry"] != "github"), "incomplete/no draft after registry publication; use a new patch version")
     create_manifest(context, artifacts)
     result = verify_artifacts(context, artifacts, registry)
@@ -726,7 +873,7 @@ def prepare(context, artifacts, registry=None):
     result["release_id"] = release["id"]
     return result
 
-def finalize(context, registry=None):
+def finalize(context, registry=None, consumer_report=None):
     require_unheld(context)
     require(git(context.root, "rev-parse", "HEAD") == context.source_sha, "finalize requires exact tagged checkout")
     release = context.api.release(context.tag)
@@ -736,12 +883,21 @@ def finalize(context, registry=None):
         require(download_draft(context, release, artifacts), "release draft is incomplete")
         result = verify_artifacts(context, artifacts, registry)
         require(result["ready_to_finalize"], "registry publication is incomplete")
-        run(context.root, [sys.executable, str(context.root / "packages/py/tools/release-build.py"), "registry-smoke", "--tag", context.tag], timeout=4500)
+        if context.family == "rattle":
+            require(consumer_report is not None, "Rattle finalization requires verified consumer evidence")
+            validate_rattle_consumer(context, artifacts, json_read(Path(consumer_report).read_bytes(), "consumer report"))
+        else:
+            run(context.root, [sys.executable, str(context.root / "packages/py/tools/release-build.py"), "registry-smoke", "--tag", context.tag], timeout=4500)
         result = verify_artifacts(context, artifacts, Registry() if registry is None else registry)
         require(result["ready_to_finalize"], "registry publication changed during consumer proof")
         require_unheld(load_context(context.root, context.tag, context.api))
         if release.get("draft"):
-            context.api.request("PATCH", f"/repos/{REPOSITORY}/releases/{release['id']}", {"draft": False, "name": context.tag, "body": f"Source commit: {context.source_sha}\n\nAll registry digests and fresh registry consumers verified. See release-manifest.json and SHA256SUMS for the exact payload mapping."})
+            body = f"Source commit: {context.source_sha}\n\nAll registry digests and fresh registry consumers verified. See release-manifest.json and SHA256SUMS for the exact payload mapping."
+            update = {"draft": False, "name": context.tag, "body": body}
+            if context.family == "rattle":
+                report = json_read((artifacts / "proof-report.json").read_bytes(), "Rattle proof report")
+                update.update({"make_latest": "false", "body": rattle_release_body(context, report)})
+            context.api.request("PATCH", f"/repos/{REPOSITORY}/releases/{release['id']}", update)
         for item in result["items"]:
             if item["registry"] == "github":
                 item["status"] = "present"
@@ -756,6 +912,8 @@ def main(argv=None):
         command.add_argument("--tag", required=True)
         if name in {"prepare", "verify"}:
             command.add_argument("--artifacts", type=Path, required=True)
+        if name == "finalize":
+            command.add_argument("--consumer-report", type=Path)
     args = parser.parse_args(argv)
     try:
         context = load_context(ROOT, args.tag, check_remote=args.command != "verify")
@@ -766,7 +924,7 @@ def main(argv=None):
         elif args.command == "prepare":
             result = prepare(context, args.artifacts)
         else:
-            result = finalize(context)
+            result = finalize(context, consumer_report=args.consumer_report)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     except (ReleaseError, OSError, ValueError, KeyError, TypeError, UnicodeError, tarfile.TarError, zipfile.BadZipFile) as error:

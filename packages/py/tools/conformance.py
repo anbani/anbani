@@ -39,10 +39,10 @@ def validate_outcome(outcome, where, textart=False):
         if not isinstance(units, list) or any(type(n) is not int or not 0 <= n <= 65535 for n in units):
             raise ValueError(f"{where}: expect_utf16 must contain integer code units in 0..65535")
 
-def load_fixtures():
+def load_fixtures(filenames=FILES, root=SPEC_ROOT):
     fixtures = []
-    for filename in FILES:
-        golden = json.loads((SPEC_ROOT / filename).read_text(encoding="utf-8"))
+    for filename in filenames:
+        golden = json.loads((root / filename).read_text(encoding="utf-8"))
         if not isinstance(golden, dict) or type(golden.get("schema")) is not int or golden["schema"] != 1:
             raise ValueError(f"{filename}: expected schema 1")
         tol = golden.get("float_tolerance")
@@ -67,7 +67,7 @@ def load_fixtures():
         fixtures.append((filename, golden))
     return fixtures
 
-def run(name, call, fixtures):
+def run(name, call, fixtures, expected_error=Exception):
     failures, total = [], 0
     for filename, golden in fixtures:
         for vector in golden["vectors"]:
@@ -77,7 +77,7 @@ def run(name, call, fixtures):
             try:
                 got = call(vector["id"], vector["args"])
             except Exception as error:  # noqa: BLE001 - only the operation belongs in this catch
-                if not raises:
+                if not raises or not isinstance(error, expected_error):
                     failures.append(f"{context}: raised {error}")
                 continue
             if raises:

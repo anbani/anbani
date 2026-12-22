@@ -1,0 +1,128 @@
+name: release-rattle
+run-name: release ${{ github.ref_name }}
+
+on:
+  push:
+    tags: ["rattle-v*"]
+
+permissions: {}
+concurrency:
+  group: release-rattle
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ github.ref_name }}
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {contents: read, checks: read, actions: read}
+    outputs:
+      source_sha: ${{ steps.plan.outputs.source_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python packages/py/tools/release.py plan --tag "$RELEASE_TAG" > "$RUNNER_TEMP/release-plan.json"
+          jq -e '.family == "rattle" and .publication_holds == []' "$RUNNER_TEMP/release-plan.json"
+          echo "source_sha=$(jq -er .source_sha "$RUNNER_TEMP/release-plan.json")" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@v7
+        with: {ref: "${{ needs.gate.outputs.source_sha }}", fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - uses: ./.github/actions/rattle
+      - run: python packages/py/tools/rattle-build.py build --tag "$RELEASE_TAG" --out "$RUNNER_TEMP/payload"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: rattle-payload
+          path: ${{ runner.temp }}/payload
+          if-no-files-found: error
+          retention-days: 14
+
+  prepare:
+    needs: [gate, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: {contents: write, checks: read, actions: read}
+    steps:
+      - uses: actions/checkout@v7
+        with: {ref: "${{ needs.gate.outputs.source_sha }}", fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - uses: actions/download-artifact@v7
+        with: {name: rattle-payload, path: "${{ runner.temp }}/stored"}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python packages/py/tools/release.py prepare --tag "$RELEASE_TAG" --artifacts "$RUNNER_TEMP/stored"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: rattle-verified-stored
+          path: ${{ runner.temp }}/stored
+          if-no-files-found: error
+          retention-days: 14
+
+  consumer:
+    needs: [gate, prepare]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@v7
+        with: {ref: "${{ needs.gate.outputs.source_sha }}", fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - uses: ./.github/actions/rattle
+      - uses: actions/download-artifact@v7
+        with: {name: rattle-verified-stored, path: "${{ runner.temp }}/stored"}
+      - run: |
+          python packages/py/tools/rattle-build.py consumer --tag "$RELEASE_TAG" \
+            --artifacts "$RUNNER_TEMP/stored" --evidence "$RUNNER_TEMP/consumer.json"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: rattle-consumer
+          path: ${{ runner.temp }}/consumer.json
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: [gate, consumer]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: {contents: write, checks: read, actions: read}
+    steps:
+      - uses: actions/checkout@v7
+        with: {ref: "${{ needs.gate.outputs.source_sha }}", fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - uses: actions/download-artifact@v7
+        with: {name: rattle-consumer, path: "${{ runner.temp }}/consumer-proof"}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python packages/py/tools/release.py finalize --tag "$RELEASE_TAG" \
+            --consumer-report "$RUNNER_TEMP/consumer-proof/consumer.json"
+
+  public-smoke:
+    needs: [gate, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@v7
+        with: {ref: "${{ needs.gate.outputs.source_sha }}", fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - run: python packages/py/tools/rattle-build.py public-smoke --tag "$RELEASE_TAG"

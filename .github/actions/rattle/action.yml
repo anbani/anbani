@@ -1,0 +1,12 @@
+name: Restore qualified Rattle compiler
+description: Verify the pinned upstream checkout, compiler release bundle and Bazelisk.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        packages/rattle/tools/checkout-upstream.sh "$GITHUB_WORKSPACE/.rattle-upstream"
+        packages/rattle/tools/restore-compiler.sh "$GITHUB_WORKSPACE/.rattle-upstream"
+        packages/rattle/tools/install-bazelisk.sh "$RUNNER_TEMP/rattle-bin"
+        echo "$RUNNER_TEMP/rattle-bin" >> "$GITHUB_PATH"
