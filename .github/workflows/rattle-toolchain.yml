@@ -1,0 +1,244 @@
+name: rattle-toolchain
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/rattle-toolchain.yml
+      - packages/rattle/toolchain.lock.json
+      - packages/rattle/tools/bootstrap-*.sh
+      - packages/rattle/tools/checkout-upstream.sh
+      - packages/rattle/tools/install-bazelisk.sh
+      - packages/rattle/qualification/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rattle-toolchain-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RATTLE_SOURCE: ${{ github.workspace }}/.rattle-upstream
+  JOBS: "2"
+  CARGO_BUILD_JOBS: "2"
+
+jobs:
+  stage1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check available capacity and fetch pinned source
+        run: |
+          lscpu
+          free -h
+          df -h .
+          command -v zstd
+          command -v gcc
+          command -v rustup
+          packages/rattle/tools/checkout-upstream.sh "$RATTLE_SOURCE"
+      - name: Restore a resumable checkpoint from a previous attempt
+        if: github.run_attempt > 1
+        uses: actions/download-artifact@v7
+        continue-on-error: true
+        with:
+          name: rattle-stage1-checkpoint
+          path: ${{ runner.temp }}/rattle-resume
+      - name: Stage zero and restore prior work
+        run: |
+          if [[ -f "$RUNNER_TEMP/rattle-resume/checkpoint.json" ]]; then
+            packages/rattle/tools/bootstrap-checkpoint.sh restore stage1-resume "$RATTLE_SOURCE" "$RUNNER_TEMP/rattle-resume"
+          fi
+          packages/rattle/tools/bootstrap-toolchain.sh "$RATTLE_SOURCE" 0
+      - name: Bounded stage one
+        id: stage1
+        run: |
+          set +e
+          timeout --signal=TERM --kill-after=60s 285m \
+            packages/rattle/tools/bootstrap-toolchain.sh "$RATTLE_SOURCE" 1
+          result=$?
+          set -e
+          if [[ "$result" == 0 ]]; then
+            echo 'complete=true' >> "$GITHUB_OUTPUT"
+          elif [[ "$result" == 124 ]]; then
+            echo 'complete=false' >> "$GITHUB_OUTPUT"
+            echo 'Stage one hit its time boundary; saving the upstream resumable work directory.'
+          else
+            echo "Stage one failed with status $result" >&2
+            exit "$result"
+          fi
+      - name: Package completed stage one
+        if: steps.stage1.outputs.complete == 'true'
+        run: packages/rattle/tools/bootstrap-checkpoint.sh pack stage1 "$RATTLE_SOURCE" "$RUNNER_TEMP/rattle-stage1"
+      - uses: actions/upload-artifact@v6
+        if: steps.stage1.outputs.complete == 'true'
+        with:
+          name: rattle-stage1
+          path: ${{ runner.temp }}/rattle-stage1
+          compression-level: 0
+          retention-days: 2
+          overwrite: true
+          if-no-files-found: error
+      - name: Package incomplete stage one
+        if: steps.stage1.outputs.complete == 'false'
+        run: packages/rattle/tools/bootstrap-checkpoint.sh pack stage1-resume "$RATTLE_SOURCE" "$RUNNER_TEMP/rattle-checkpoint"
+      - uses: actions/upload-artifact@v6
+        if: steps.stage1.outputs.complete == 'false'
+        with:
+          name: rattle-stage1-checkpoint
+          path: ${{ runner.temp }}/rattle-checkpoint
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
+      - name: Require completed stage one
+        if: steps.stage1.outputs.complete == 'false'
+        run: |
+          echo 'Re-run this failed job to resume the saved stage-one work.' >&2
+          exit 1
+
+  stage23:
+    needs: stage1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: packages/rattle/tools/checkout-upstream.sh "$RATTLE_SOURCE"
+      - uses: actions/download-artifact@v7
+        with:
+          name: rattle-stage1
+          path: ${{ runner.temp }}/rattle-stage1
+      - run: packages/rattle/tools/bootstrap-checkpoint.sh restore stage1 "$RATTLE_SOURCE" "$RUNNER_TEMP/rattle-stage1"
+      - name: Build the full compiler and its dev stage
+        run: |
+          packages/rattle/tools/bootstrap-toolchain.sh "$RATTLE_SOURCE" 2
+          packages/rattle/tools/bootstrap-toolchain.sh "$RATTLE_SOURCE" 3
+      - run: packages/rattle/tools/bootstrap-checkpoint.sh pack stage3 "$RATTLE_SOURCE" "$RUNNER_TEMP/rattle-stage3"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: rattle-stage3
+          path: ${{ runner.temp }}/rattle-stage3
+          compression-level: 0
+          retention-days: 2
+          overwrite: true
+          if-no-files-found: error
+
+  stage4:
+    needs: stage23
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: packages/rattle/tools/checkout-upstream.sh "$RATTLE_SOURCE"
+      - uses: actions/download-artifact@v7
+        with:
+          name: rattle-stage3
+          path: ${{ runner.temp }}/rattle-stage3
+      - run: packages/rattle/tools/bootstrap-checkpoint.sh restore stage3 "$RATTLE_SOURCE" "$RUNNER_TEMP/rattle-stage3"
+      - run: packages/rattle/tools/bootstrap-toolchain.sh "$RATTLE_SOURCE" 4
+      - run: packages/rattle/tools/bootstrap-checkpoint.sh pack stage4 "$RATTLE_SOURCE" "$RUNNER_TEMP/rattle-stage4"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: rattle-stage4
+          path: ${{ runner.temp }}/rattle-stage4
+          compression-level: 0
+          retention-days: 2
+          overwrite: true
+          if-no-files-found: error
+
+  stage5:
+    needs: stage4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: packages/rattle/tools/checkout-upstream.sh "$RATTLE_SOURCE"
+      - uses: actions/download-artifact@v7
+        with:
+          name: rattle-stage4
+          path: ${{ runner.temp }}/rattle-stage4
+      - run: packages/rattle/tools/bootstrap-checkpoint.sh restore stage4 "$RATTLE_SOURCE" "$RUNNER_TEMP/rattle-stage4"
+      - name: Rebuild O3 and require byte equality
+        run: packages/rattle/tools/bootstrap-toolchain.sh "$RATTLE_SOURCE" 5
+      - name: Create the compiler candidate and provenance
+        run: |
+          bundle="$RUNNER_TEMP/rattle-compiler"
+          mkdir -p "$bundle"
+          install -m755 "$RATTLE_SOURCE/rattle/build/rattle" "$bundle/rattle"
+          cp "$RATTLE_SOURCE/LICENSE" "$bundle/LICENSE"
+          cp "$RATTLE_SOURCE/NOTICE" "$bundle/NOTICE"
+          cp "$RATTLE_SOURCE/rattle/NOTICE" "$bundle/rattle-NOTICE"
+          cp "$RATTLE_SOURCE/rattle/bootstrap/notices.md" "$bundle/bootstrap-notices.md"
+          compiler_hash=$(sha256sum "$bundle/rattle" | cut -d' ' -f1)
+          upstream_sha=$(git -C "$RATTLE_SOURCE" rev-parse HEAD)
+          lock_hash=$(sha256sum packages/rattle/toolchain.lock.json | cut -d' ' -f1)
+          jq -n --arg compiler_hash "$compiler_hash" --arg upstream_sha "$upstream_sha" \
+            --arg lock_hash "$lock_hash" --arg source_sha "$GITHUB_SHA" --arg run_id "$GITHUB_RUN_ID" \
+            --arg image "${ImageOS:-linux}/${ImageVersion:-unknown}" \
+            '{schema:1, compiler_sha256:$compiler_hash, upstream_commit:$upstream_sha,
+              lock_sha256:$lock_hash, anbani_source_sha:$source_sha, github_run_id:$run_id,
+              image:$image, bootstrap_stage_4_5_equal:true}' > "$bundle/compiler.json"
+          (cd "$bundle" && sha256sum rattle LICENSE NOTICE rattle-NOTICE bootstrap-notices.md compiler.json > SHA256SUMS)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: rattle-compiler-candidate
+          path: ${{ runner.temp }}/rattle-compiler
+          retention-days: 14
+          overwrite: true
+          if-no-files-found: error
+
+  qualify:
+    needs: stage5
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: packages/rattle/tools/checkout-upstream.sh "$RATTLE_SOURCE"
+      - uses: actions/download-artifact@v7
+        with:
+          name: rattle-compiler-candidate
+          path: ${{ runner.temp }}/rattle-compiler
+      - name: Restore compiled toolchain and install pinned Bazelisk
+        run: |
+          bundle="$RUNNER_TEMP/rattle-compiler"
+          (cd "$bundle" && sha256sum --check SHA256SUMS)
+          install -D -m755 "$bundle/rattle" "$RATTLE_SOURCE/rattle/build/rattle"
+          packages/rattle/tools/install-bazelisk.sh "$RUNNER_TEMP/rattle-bin"
+          echo "$RUNNER_TEMP/rattle-bin" >> "$GITHUB_PATH"
+      - name: Prove and exercise the upstream examples
+        working-directory: .rattle-upstream/rattle
+        run: |
+          bazel --version
+          result=$(printf 'hello\n' | bazel run --define checked=off //tests/programs/cat)
+          [[ "$result" == hello ]]
+          bazel test --define checked=off //tests/runner/stack:stack_test
+      - name: Build a real external proved consumer
+        working-directory: packages/rattle/qualification
+        run: |
+          bazel build --define checked=off :qualification
+          bazel run --define checked=off :qualification
+      - name: Record successful qualification
+        run: |
+          bundle="$RUNNER_TEMP/rattle-compiler"
+          jq -n --arg source_sha "$GITHUB_SHA" --arg run_id "$GITHUB_RUN_ID" \
+            '{schema:1, anbani_source_sha:$source_sha, github_run_id:$run_id,
+              upstream_cat:true, upstream_stack_test:true, external_consumer:true}' > "$bundle/qualification.json"
+          (cd "$bundle" && sha256sum qualification.json >> SHA256SUMS)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: rattle-compiler-qualified
+          path: ${{ runner.temp }}/rattle-compiler
+          retention-days: 14
+          overwrite: true
+          if-no-files-found: error

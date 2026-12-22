@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "upstream": {
+    "repository": "https://github.com/anthropics/rattle.git",
+    "commit": "3237c1496bb7566637d2bacf51c67d8c984d4e56"
+  },
+  "bazel": "9.3.1",
+  "bazelisk": {
+    "version": "v1.31.0",
+    "linux_amd64_sha256": "37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1"
+  },
+  "rust": "nightly-2026-08-15",
+  "rust_target": "x86_64-unknown-linux-musl",
+  "runner": "ubuntu-24.04"
+}

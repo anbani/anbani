@@ -1,0 +1,13 @@
+#![targets("x86_64-linux")]
+
+#[total]
+fn increment(value: u32) -> u32
+    requires { value < 4294967295 }
+    ensures { result ≡ value + 1 }
+{
+    value + 1
+}
+
+fn main() -> u8 {
+    if increment(41) == 42 { 0 } else { 1 }
+}

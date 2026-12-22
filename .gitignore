@@ -14,3 +14,5 @@
 __pycache__/
 *.pyc
 /packages/py/.venv/
+/.rattle-upstream/
+/packages/rattle/**/bazel-*
