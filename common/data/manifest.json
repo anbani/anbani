@@ -13,7 +13,8 @@
       "consumers": [
         "js",
         "python",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Ordered arrays and regex sources extracted without Unicode normalization; citations in data/scripts/README.md."
     },

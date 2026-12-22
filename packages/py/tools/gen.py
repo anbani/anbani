@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from generators import art, hyphenation, legacy, morphology, morse, tables
+from generators import art, hyphenation, legacy, morphology, morse, rattle, tables
 from repo_paths import REPO_ROOT
 
 ROOT = REPO_ROOT
@@ -17,6 +17,7 @@ PURE = {
     "js": Path("packages/js/anbani"),
     "python": Path("packages/py/anbani"),
     "textart": Path("packages/js/textart"),
+    "rattle": Path("packages/rattle"),
 }
 RUST_DISTRIBUTIONS = [
     Path("packages/rs/crates") / name
@@ -93,6 +94,7 @@ def distribution_outputs(root: Path, manifest: dict) -> dict[Path, bytes]:
     rust_sources = [source for source in sources if "rust" in source["consumers"]]
     rust_notice = _notice(root, rust_sources, rust=True)
     license_bytes = (root / "LICENSE").read_bytes()
+    outputs[PURE["rattle"] / "LICENSE"] = license_bytes
     for package in RUST_DISTRIBUTIONS:
         outputs[package / "LICENSE"] = license_bytes
         outputs[package / "NOTICE"] = rust_notice
@@ -100,6 +102,7 @@ def distribution_outputs(root: Path, manifest: dict) -> dict[Path, bytes]:
         Path("packages/js/anbani/spec/golden.json"): "golden.json",
         Path("packages/py/anbani/spec/golden.json"): "golden.json",
         Path("packages/js/textart/spec/golden-art.json"): "golden-art.json",
+        Path("packages/rattle/spec/golden.json"): "golden.json",
     }
     snapshots.update({Path("packages/rs/crates/anbani-api/tests/spec") / name: name for name in ("golden.json", "golden-rs.json", "golden-art.json")})
     for target, name in snapshots.items():
@@ -111,7 +114,7 @@ def build_outputs(root: Path) -> dict[Path, bytes]:
     manifest = source_manifest(root)
     outputs = {}
     for rendered in [
-        tables.render(root), art.render(root), hyphenation.render(root),
+        tables.render(root), rattle.render(root), art.render(root), hyphenation.render(root),
         morphology.render(root), legacy.render(root), morse.render(root), distribution_outputs(root, manifest),
     ]:
         for path, raw in rendered.items():
