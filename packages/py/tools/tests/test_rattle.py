@@ -199,7 +199,7 @@ class RattleConformanceTests(unittest.TestCase):
         self.assertEqual(len(vectors["golden.json"]), 124)
         self.assertEqual({v["id"] for v in vectors["golden-rs.json"]}, set(self.support["extended_operations"]))
         self.assertEqual(len(vectors["golden-rs.json"]), 83)
-        self.assertEqual(len(vectors["golden-art.json"]), 438)
+        self.assertEqual(len(vectors["golden-art.json"]), 539)
 
     def test_alphabet_preview_selects_72_non_morse_vectors(self):
         support = {**self.support, "status": "preview", "conversion_scope": "non-morse",
