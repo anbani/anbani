@@ -1,0 +1,5 @@
+// GENERATED from common/data/textart. Do not edit.
+use crate::art::{Font, Kind};
+
+pub const VALUE: Font = Font { key: "sample-style", title: "Anbani Sample Style", author: "Anbani.ge", height: 0, kind: Kind::Sample, glyphs: &[
+    ] };

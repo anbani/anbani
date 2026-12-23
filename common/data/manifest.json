@@ -317,6 +317,42 @@
       "notice": "Drawn by Claude Fable 5.2 (Anthropic) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
     },
     {
+      "path": "data/textart/BlockFont/BlockChukurtma.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by Claude Opus 5.6 (Anthropic) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
+      "path": "data/textart/BlockFont/BlockConveyor.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by Claude Opus 5.6 (Anthropic) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
+      "path": "data/textart/BlockFont/BlockFrond.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by Claude Opus 5.6 (Anthropic) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
+      "path": "data/textart/BlockFont/BlockSkybridge.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by Claude Opus 5.6 (Anthropic) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
       "path": "data/textart/LineFont/LinesDouble.yml",
       "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
       "origin": {
@@ -363,6 +399,15 @@
         "rattle"
       ],
       "notice": "Giorgi Gachechiladze / Anbani.ge; original author/license metadata retained in definitions."
+    },
+    {
+      "path": "data/textart/LineFont/LinesAfterglow.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by Claude Opus 5.6 (Anthropic) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
     },
     {
       "path": "data/textart/collection.json",

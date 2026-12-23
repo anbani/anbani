@@ -77,7 +77,10 @@ textArt.keys
 //   'Anbani Scene',        'Anbani Stipple',      'Anbani Wireframe',
 //   'Anbani Burin',        'Anbani Cloison',      'Anbani Footlights',
 //   'Anbani Backslash',    'Anbani Sundial',      'Anbani Chrdili',
+//   'Anbani Chukurtma',    'Anbani Frond',        'Anbani Conveyor',
+//   'Anbani Skybridge',
 //   'Anbani Lines Double',  'Anbani Lines Thin',   'Anbani Lines Light',
+//   'Anbani Afterglow',
 //   'Anbani Sample Style'
 // ]
 
@@ -137,7 +140,7 @@ textArt.fonts['Anbani Block Regular'].contact
 
 ### Fonts designed with AI models
 
-Nine fonts added in 1.9.0 were drawn by AI models and art-directed, curated and picked by Giorgi Gachechiladze. Each font's `author.name` credits both:
+Nine fonts added in 1.9.0 and five in 1.10.0 were drawn by AI models and art-directed, curated and picked by Giorgi Gachechiladze. Each font's `author.name` credits both:
 
 | Font | Model | Style |
 |---|---|---|
@@ -150,6 +153,11 @@ Nine fonts added in 1.9.0 were drawn by AI models and art-directed, curated and 
 | Anbani Backslash | Gemini 4 Neon (Google) | ASCII oblique extrusion |
 | Anbani Sundial | Gemini 4 Neon (Google) | long cast shadow |
 | Anbani Chrdili | Grok 4.7 (xAI) | ASCII cast shadow fading in density (chrdili: shadow) |
+| Anbani Chukurtma | Claude Opus 5.6 (Anthropic) | two-strand knotwork like a carved church frieze (chukurtma: carved ornament) |
+| Anbani Frond | Claude Opus 5.6 (Anthropic) | fern fronds: a midrib with leaflets |
+| Anbani Conveyor | Claude Opus 5.6 (Anthropic) | conveyor belts with chevrons that run the way the pen does |
+| Anbani Skybridge | Claude Opus 5.6 (Anthropic) | panel towers joined by bridges, with rooftops |
+| Anbani Afterglow | Claude Opus 5.6 (Anthropic) | oscilloscope sweeps that decay like phosphor |
 
 Burin, Cloison and Footlights take their letterforms from Anbani Pixel (OFL-1.1) by Giorgi Gachechiladze.
 

@@ -2,6 +2,13 @@
 
 Per-package history before 4.0 is in each package's README.
 
+## 1.10.0 (anbani-textart)
+
+- Five new fonts: Anbani Chukurtma, Frond, Conveyor and Skybridge (block) and Anbani Afterglow (line). Claude Opus 5.6
+  drew them in the textart-forge benchmark; Giorgi Gachechiladze art-directed and picked them, and each font credits
+  both in `author.name`. The Rust core (`anbani-core` art) carries them too.
+- Rattle's generated fonts include them; they reach users with the next Rattle release.
+
 ## 4.0.1 (Anbani Rattle)
 
 - Advanced Georgian tools for cardinal, ordinal and letter numerals, dates, money, Roman numerals, normalization, legacy encodings, phonology, morphology, lorem and TextArt.

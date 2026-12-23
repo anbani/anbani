@@ -16,8 +16,13 @@
   { "kind": "BlockFont", "title": "Anbani Backslash" },
   { "kind": "BlockFont", "title": "Anbani Sundial" },
   { "kind": "BlockFont", "title": "Anbani Chrdili" },
+  { "kind": "BlockFont", "title": "Anbani Chukurtma" },
+  { "kind": "BlockFont", "title": "Anbani Frond" },
+  { "kind": "BlockFont", "title": "Anbani Conveyor" },
+  { "kind": "BlockFont", "title": "Anbani Skybridge" },
   { "kind": "LineFont", "title": "Anbani Lines Double" },
   { "kind": "LineFont", "title": "Anbani Lines Thin" },
   { "kind": "LineFont", "title": "Anbani Lines Light" },
+  { "kind": "LineFont", "title": "Anbani Afterglow" },
   { "kind": "SampleFont", "title": "Anbani Sample Style" }
 ]

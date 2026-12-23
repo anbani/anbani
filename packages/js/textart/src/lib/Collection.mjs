@@ -23,9 +23,14 @@ const fonts = [
   new BlockFont("Anbani Backslash", BlockFontDefs),
   new BlockFont("Anbani Sundial", BlockFontDefs),
   new BlockFont("Anbani Chrdili", BlockFontDefs),
+  new BlockFont("Anbani Chukurtma", BlockFontDefs),
+  new BlockFont("Anbani Frond", BlockFontDefs),
+  new BlockFont("Anbani Conveyor", BlockFontDefs),
+  new BlockFont("Anbani Skybridge", BlockFontDefs),
   new LineFont("Anbani Lines Double", LineFontDefs),
   new LineFont("Anbani Lines Thin", LineFontDefs),
   new LineFont("Anbani Lines Light", LineFontDefs),
+  new LineFont("Anbani Afterglow", LineFontDefs),
   new SampleFont(),
 ];
 

@@ -22,11 +22,16 @@ const groups = {
     ['BlockBackslash', 'Anbani Backslash'],
     ['BlockSundial', 'Anbani Sundial'],
     ['BlockChrdili', 'Anbani Chrdili'],
+    ['BlockChukurtma', 'Anbani Chukurtma'],
+    ['BlockFrond', 'Anbani Frond'],
+    ['BlockConveyor', 'Anbani Conveyor'],
+    ['BlockSkybridge', 'Anbani Skybridge'],
   ],
   LineFont: [
     ['LinesDouble', 'Anbani Lines Double'],
     ['LinesThin', 'Anbani Lines Thin'],
     ['LinesLight', 'Anbani Lines Light'],
+    ['LinesAfterglow', 'Anbani Afterglow'],
   ],
 };
 
