@@ -50,7 +50,7 @@ Run inside the Anbani Rattle module on Linux with the qualified compiler and pin
 
 ```sh
 bazel build --define checked=off //anbani:anbani //cli:anbani_rattle
-bazel test --define checked=off //anbani:anbani_test
+bazel test --define checked=off //...
 bazel run //anbani:anbani.dev -- --only PREFIX
 ```
 

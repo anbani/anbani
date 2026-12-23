@@ -503,7 +503,7 @@ def require_rattle_preview(operations):
 
 RATTLE_CHECKED_COMMANDS = (
     "bazel build --define checked=off //anbani:anbani //cli:anbani_rattle",
-    "bazel test --define checked=off //anbani:anbani_test",
+    "bazel test --define checked=off //...",
 )
 
 

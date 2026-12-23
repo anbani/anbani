@@ -165,16 +165,19 @@ def checked_build(compiler, metrics_path=None):
         metrics_path.write_bytes(release.json_bytes(report))
 
 
-def check(metrics_path=None):
+def check(metrics_path=None, *, rehearsal=None, evidence=None):
     _, compiler = compiler_info()
     check_proof_policy()
     checked_build(compiler, metrics_path)
     cli = PACKAGE / "bazel-bin/cli/anbani_rattle"
     conformance(cli, PACKAGE / "support.json", ROOT / "common/spec", cwd=PACKAGE)
     negative_proof_control()
-    with tempfile.TemporaryDirectory(prefix="anbani-rattle-ci-consumer-") as directory:
-        external_consumer(PACKAGE, Path(directory) / "consumer")
     verify_module_lock()
+    if rehearsal is None:
+        with tempfile.TemporaryDirectory(prefix="anbani-rattle-ci-consumer-") as directory:
+            external_consumer(PACKAGE, Path(directory) / "consumer")
+    else:
+        rehearse_release(cli, rehearsal, evidence)
     return cli
 
 
@@ -208,10 +211,13 @@ def tracked_source_files():
 
 
 def build(context, out):
+    package_release(context, out, check())
+
+
+def package_release(context, out, cli):
     if out.exists() and any(out.iterdir()):
         raise ValueError("Rattle release output directory must be empty")
     out.mkdir(parents=True, exist_ok=True)
-    cli = check()
     lock, compiler = compiler_info()
     support = json.loads((PACKAGE / "support.json").read_text(encoding="utf-8"))
     golden = json.loads((ROOT / "common/spec/golden.json").read_text(encoding="utf-8"))
@@ -256,6 +262,19 @@ def build(context, out):
         }
         (out / names["rattle-proof-report"]).write_bytes(release.json_bytes(report))
     release.inspect_payloads(context, out)
+
+
+def rehearse_release(cli, out, evidence):
+    # Exercise the exact payload and consumer logic without creating a Git tag or release.
+    version = json.loads((ROOT / "common/versions.json").read_text(encoding="utf-8"))["families"]["rattle"]
+    tag = f"rattle-v{version}"
+    if release.parse_tag(tag) != ("rattle", version):
+        raise ValueError("invalid Rattle rehearsal version")
+    context = release.Context(ROOT, tag, "rattle", version, release.git(ROOT, "rev-parse", "HEAD"), [])
+    package_release(context, out, cli)
+    release.create_manifest(context, out)
+    consumer(context, out, evidence)
+    release.validate_rattle_consumer(context, out, json.loads(evidence.read_text(encoding="utf-8")))
 
 
 def extract(path, destination):
@@ -342,7 +361,9 @@ def main():
     parser.add_argument("--metrics", type=Path)
     args = parser.parse_args()
     if args.command == "check":
-        check(args.metrics)
+        if (args.out is None) != (args.evidence is None):
+            parser.error("--out and --evidence must be supplied together for a release rehearsal")
+        check(args.metrics, rehearsal=args.out, evidence=args.evidence)
         return 0
     if not args.tag:
         parser.error("--tag is required")

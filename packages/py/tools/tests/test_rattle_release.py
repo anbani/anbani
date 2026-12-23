@@ -87,6 +87,35 @@ class RattleReleaseTests(unittest.TestCase):
         result = release.verify_artifacts(self.context, self.root)
         self.assertTrue(result["ready_to_finalize"])
 
+    def test_rehearsal_checks_preview_payload_without_a_remote_tag(self):
+        script = Path(__file__).resolve().parents[1] / "rattle-build.py"
+        spec = importlib.util.spec_from_file_location("rattle_rehearsal", script)
+        pipeline = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pipeline)
+        repo = self.root / "checkout"
+        (repo / "common").mkdir(parents=True)
+        (repo / "common/versions.json").write_text(json.dumps({"families": {"rattle": self.version}}))
+        out = self.root / "artifacts"
+        out.mkdir()
+        evidence = self.root / "evidence.json"
+        self.payload()
+        for name in self.names.values():
+            (self.root / name).rename(out / name)
+
+        def consumer(context, artifacts, report):
+            pipeline.release.validate_manifest(context, artifacts)
+            report.write_text(json.dumps({"schema": 1, "source_sha": self.sha, "version": self.version,
+                "manifest_sha256": pipeline.release.digest(artifacts / pipeline.release.MANIFEST),
+                "binary_conformance": True, "external_source": True, "negative_input": True}))
+
+        with patch.object(pipeline, "ROOT", repo), patch.object(pipeline.release, "git", return_value=self.sha) as git, \
+                patch.object(pipeline, "package_release") as pack, patch.object(pipeline, "consumer", side_effect=consumer):
+            pipeline.rehearse_release(self.root / "cli", out, evidence)
+        git.assert_called_once_with(repo, "rev-parse", "HEAD")
+        self.assertEqual(pack.call_args.args[0].source_sha, self.sha)
+        self.assertEqual(release.validate_manifest(self.context, out)["source_sha"], self.sha)
+        self.assertTrue(json.loads(evidence.read_text())["external_source"])
+
     def test_proof_report_cannot_claim_different_binary(self):
         self.payload()
         self.report["binary_sha256"] = "d" * 64

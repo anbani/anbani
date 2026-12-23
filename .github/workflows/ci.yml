@@ -345,8 +345,19 @@ jobs:
         with: {python-version: "3.12"}
       - id: compiler
         uses: ./.github/actions/rattle
-      - run: python packages/py/tools/rattle-build.py check --metrics "$RUNNER_TEMP/rattle-build-metrics.json"
+      - run: |
+          python packages/py/tools/rattle-build.py check --metrics "$RUNNER_TEMP/rattle-build-metrics.json" \
+            --out "$RUNNER_TEMP/rattle-rehearsal" --evidence "$RUNNER_TEMP/rattle-rehearsal-consumer.json"
         timeout-minutes: 115
+      - name: Upload checked release rehearsal and consumer evidence
+        uses: actions/upload-artifact@v6
+        with:
+          name: rattle-release-rehearsal
+          path: |
+            ${{ runner.temp }}/rattle-rehearsal/
+            ${{ runner.temp }}/rattle-rehearsal-consumer.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Preserve native compiler build measurements
         if: always()
         uses: actions/upload-artifact@v6
