@@ -1,7 +1,7 @@
 -- Algebraic facts shared by the classification and numeral accumulator proofs.
 from RattleGenerated.Prelude use
     Bool, List, [], bit_or, leb, refl, ℕ, ◌&&◌, ◌||◌, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌
-from Rattle.anbani.specs use in_ranges, mask_chars, mask_of, numeral_of, sum_chars
+from Rattle.anbani.specs use in_ranges, mask_chars, mask_of, numeral_of, sum_chars, MaskAccumulator, SumAccumulator
 from native.Bits use bit_or_assoc, bit_or-zero, zero-bit_or
 from std.Path use ap, sym, ◌∙◌
 from std.Bool use or_assoc
@@ -44,14 +44,6 @@ pub encoded-empty : (characters : List ℕ) → Encodes characters [] → charac
 encoded-empty [] _ = refl
 encoded-empty (c ∷ later) encoded = absurd (grind only (encoded.1, lengths, encode_length c))
 
--- The byte iterator's remaining suffix is the semantic scalar suffix. The
--- existential witnesses avoid assuming a decoder before proving its uniqueness.
-abbrev pub MaskAccumulator : List ℕ → List ℕ → ℕ → Type 0
-MaskAccumulator original remaining mask =
-    (characters : List ℕ) → Encodes characters original →
-    (later : List ℕ) × Encodes later remaining ×
-    (bit_or mask (mask_chars later) ≡ mask_chars characters)
-
 pub mask-start : (bytes : List ℕ) → MaskAccumulator bytes bytes 0
 mask-start bytes characters encoded = (characters, encoded, zero-bit_or (mask_chars characters))
 
@@ -71,12 +63,6 @@ mask-finish original mask invariant characters encoded =
     let old = invariant characters encoded in
     let empty = encoded-empty old.0 old.1 in
     sym (bit_or-zero mask) ∙ ap (λ tail. bit_or mask (mask_chars tail)) (sym empty) ∙ old.2
-
-abbrev pub SumAccumulator : List ℕ → List ℕ → ℕ → Type 0
-SumAccumulator original remaining total =
-    (characters : List ℕ) → Encodes characters original →
-    (later : List ℕ) × Encodes later remaining ×
-    (total + sum_chars later ≡ sum_chars characters)
 
 pub sum-start : (bytes : List ℕ) → SumAccumulator bytes bytes 0
 sum-start bytes characters encoded = (characters, encoded, zero-add (sum_chars characters))

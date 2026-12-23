@@ -1,0 +1,29 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.anbani.crate.given {𝓁} use
+    numerals-lookup-given, numerals-numeric_value-given,
+    script-in_ranges-given, script-classify_mask-given
+use Rattle.anbani.specs as specs
+from std.Path use ◌≡◌
+
+abbrev pub numerals-lookup : numerals-lookup-given
+numerals-lookup = record {
+    loop-entry = λ now.
+        specs.lookup now.args.code now.entry-iterator ≡ specs.lookup now.args.code now.args.entries.now;
+}
+
+abbrev pub script-in_ranges : script-in_ranges-given
+script-in_ranges = record {
+    loop-bounds = λ now.
+        specs.in_ranges now.args.code now.bounds-iterator ≡ specs.in_ranges now.args.code now.args.ranges.now;
+}
+
+abbrev pub numerals-numeric_value : numerals-numeric_value-given
+numerals-numeric_value = record {
+    loop-c = λ now. specs.SumAccumulator now.args.text.now now.c-iterator now.total;
+}
+
+abbrev pub script-classify_mask : script-classify_mask-given
+script-classify_mask = record {
+    loop-c = λ now. specs.MaskAccumulator now.args.text.now now.c-iterator now.mask;
+}

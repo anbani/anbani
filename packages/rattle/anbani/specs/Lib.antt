@@ -1,8 +1,9 @@
 pub mod Letters
 
 from Rattle.anbani.specs.Letters use mkhedruli, mtavruli, asomtavruli, nuskhuri, latin, cyrillic, braille, numerals
+from Rattle.core.specs.Text.Utf8 use Encodes
 from RattleGenerated.Prelude use
-    Bool, List, [], bit_or, cond, eqb, false, leb, true, ℕ, ◌&&◌, ◌||◌, ◌+◌, ◌∷◌
+    Bool, List, [], bit_or, cond, eqb, false, leb, true, ℕ, ◌&&◌, ◌||◌, ◌+◌, ◌∷◌, ◌≡◌
 
 abbrev pub in_ranges : ℕ → List (ℕ × ℕ) → Bool
 in_ranges _ [] = false
@@ -31,6 +32,19 @@ numeral_of code = lookup code numerals
 abbrev pub sum_chars : List ℕ → ℕ
 sum_chars [] = 0
 sum_chars (code ∷ rest) = numeral_of code + sum_chars rest
+
+-- At each iteration the bytes that remain encode the corresponding scalar suffix.
+abbrev pub MaskAccumulator : List ℕ → List ℕ → ℕ → Type 0
+MaskAccumulator original remaining mask =
+    (characters : List ℕ) → Encodes characters original →
+    (later : List ℕ) × Encodes later remaining ×
+    (bit_or mask (mask_chars later) ≡ mask_chars characters)
+
+abbrev pub SumAccumulator : List ℕ → List ℕ → ℕ → Type 0
+SumAccumulator original remaining total =
+    (characters : List ℕ) → Encodes characters original →
+    (later : List ℕ) × Encodes later remaining ×
+    (total + sum_chars later ≡ sum_chars characters)
 
 abbrev pub label : ℕ → List ℕ
 label mask =
