@@ -43,7 +43,7 @@ class RattleReleaseTests(unittest.TestCase):
         self.elf = bytes(self.elf)
         self.report = {
             "schema": 1, "version": self.version, "source_sha": self.sha,
-            "platform": "x86_64-v3-linux", "fresh_proofs": True, "upstream_commit": self.upstream,
+            "platform": "x86_64-v3-linux", "fresh_proofs": True, "upstream_proof_cache": False, "upstream_commit": self.upstream,
             "compiler_sha256": self.compiler_sha, "toolchain_lock_sha256": self.toolchain_sha,
             "compiler_asset_sha256": self.compiler["asset_sha256"], "qualification_run_id": self.compiler["qualification_run_id"],
             "binary_sha256": hashlib.sha256(self.elf).hexdigest(), "fixture_count": 1,
@@ -115,6 +115,15 @@ class RattleReleaseTests(unittest.TestCase):
         self.assertEqual(pack.call_args.args[0].source_sha, self.sha)
         self.assertEqual(release.validate_manifest(self.context, out)["source_sha"], self.sha)
         self.assertTrue(json.loads(evidence.read_text())["external_source"])
+
+    def test_public_payload_rejects_upstream_proof_cache(self):
+        self.payload()
+        self.report["upstream_proof_cache"] = True
+        (self.root / self.names["rattle-proof-report"]).write_text(json.dumps(self.report))
+        release.create_manifest(self.context, self.root)
+        self.context.api = object()
+        with self.assertRaisesRegex(release.ReleaseError, "uncached upstream proof"):
+            release.validate_manifest(self.context, self.root)
 
     def test_proof_report_cannot_claim_different_binary(self):
         self.payload()

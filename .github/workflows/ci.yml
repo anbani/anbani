@@ -345,10 +345,36 @@ jobs:
         with: {python-version: "3.12"}
       - id: compiler
         uses: ./.github/actions/rattle
+      - name: Restore checked upstream dependencies from trusted main CI
+        id: rattle-dependencies
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/rattle-upstream-cache
+          key: rattle-upstream-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/rattle/toolchain.lock.json', 'packages/rattle/compiler.lock.json', 'packages/rattle/MODULE.bazel.lock', 'packages/rattle/.bazelrc', 'packages/rattle/.bazelversion') }}
+      - name: Build checked upstream standard library for the dependency cache
+        id: warm-rattle-dependencies
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rattle-dependencies.outputs.cache-hit != 'true'
+        working-directory: packages/rattle
+        timeout-minutes: 25
+        run: |
+          bazel build --define checked=off --disk_cache="$RUNNER_TEMP/rattle-upstream-cache" @rattle//library/std
+          size=$(du -sk "$RUNNER_TEMP/rattle-upstream-cache" | cut -f1)
+          echo "Upstream-only cache: $size KiB"
+          if (( size <= 2097152 )); then echo 'cacheable=true' >> "$GITHUB_OUTPUT"; fi
+      - name: Save upstream dependencies before Anbani code is built
+        if: steps.warm-rattle-dependencies.outputs.cacheable == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/rattle-upstream-cache
+          key: ${{ steps.rattle-dependencies.outputs.cache-primary-key }}
       - run: |
           python packages/py/tools/rattle-build.py check --metrics "$RUNNER_TEMP/rattle-build-metrics.json" \
             --out "$RUNNER_TEMP/rattle-rehearsal" --evidence "$RUNNER_TEMP/rattle-rehearsal-consumer.json"
-        timeout-minutes: 115
+        env:
+          RATTLE_UPSTREAM_CACHE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && format('{0}/rattle-upstream-cache', runner.temp) || '' }}
+          RATTLE_UPSTREAM_CACHE_HIT: ${{ steps.rattle-dependencies.outputs.cache-hit }}
+        timeout-minutes: 90
       - name: Upload checked release rehearsal and consumer evidence
         uses: actions/upload-artifact@v6
         with:

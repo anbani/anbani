@@ -531,6 +531,9 @@ def rattle_proof_report(context, path):
     require(isinstance(report, dict) and report.get("schema") == 1, "invalid Rattle proof report")
     require(report.get("source_sha") == context.source_sha and report.get("version") == context.version, "Rattle proof report source/version mismatch")
     require(report.get("platform") == "x86_64-v3-linux" and report.get("fresh_proofs") is True, "Rattle proof report lacks a fresh target verdict")
+    require(type(report.get("upstream_proof_cache")) is bool, "Rattle proof report lacks upstream cache provenance")
+    if context.api is not None:
+        require(report["upstream_proof_cache"] is False, "public Rattle release requires an uncached upstream proof build")
     for key in ("compiler_sha256", "toolchain_lock_sha256", "compiler_asset_sha256", "binary_sha256"):
         require(isinstance(report.get(key), str) and re.fullmatch(r"[0-9a-f]{64}", report[key]), f"invalid Rattle report {key}")
     require(isinstance(report.get("upstream_commit"), str) and re.fullmatch(r"[0-9a-f]{40}", report["upstream_commit"]), "invalid Rattle upstream identity")

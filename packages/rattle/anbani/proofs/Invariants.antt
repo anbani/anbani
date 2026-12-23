@@ -2,8 +2,10 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
 from Rattle.anbani.crate.given {𝓁} use
     numerals-lookup-given, numerals-numeric_value-given,
-    script-in_ranges-given, script-classify_mask-given
+    script-in_ranges-given, script-classify_mask-given,
+    alphabet-find_in-given, alphabet-convert_unicameral-given
 use Rattle.anbani.specs as specs
+use Rattle.anbani.specs.Alphabet as alphabet
 from std.Path use ◌≡◌
 
 abbrev pub numerals-lookup : numerals-lookup-given
@@ -26,4 +28,17 @@ numerals-numeric_value = record {
 abbrev pub script-classify_mask : script-classify_mask-given
 script-classify_mask = record {
     loop-c = λ now. specs.MaskAccumulator now.args.text.now now.c-iterator now.mask;
+}
+
+abbrev pub alphabet-find_in : alphabet-find_in-given
+alphabet-find_in = record {
+    loop-entry = λ now.
+        alphabet.find_in now.args.source now.args.scalar now.entry-iterator ≡
+            alphabet.find_in now.args.source now.args.scalar now.args.entries.now;
+}
+
+abbrev pub alphabet-convert_unicameral : alphabet-convert_unicameral-given
+alphabet-convert_unicameral = record {
+    loop-character = λ now. alphabet.ByteAccumulator (alphabet.letter now.args.source now.args.target)
+        now.args.text.now now.character-iterator now.output;
 }

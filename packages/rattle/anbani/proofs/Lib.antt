@@ -1,13 +1,24 @@
 from RattleGenerated.Prelude use ThisTarget, bit_or
-from Prim.Native.Nat use ◌+◌, ◌<◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 use Rattle.anbani.crate.needs {𝓁} as needs
 use Rattle.anbani.specs as specs
+use Rattle.anbani.specs.Alphabet as alphabet
+from Rattle.anbani.specs.AlphabetData use tables
+from Rattle.anbani.crate.contracts {𝓁} use generated-alphabet-TABLES-value
+from Rattle.core.contracts {𝓁} use str-RefStr-Value as Text
+from Rattle.core.specs.Text.Utf8 use encode
+from native.List use get_or, get_elem?, get_elem?-eq-get_or, get_or-map, get_or-map_of_lt,
+    get_or-eq_default, length, length-map
+from std.List use List, map, []
+from std.Option use some
+from std.Logic use inl, inr
+from std.Path use ap, refl, ◌∙◌
 from Rattle.anbani.crate.proofs.Support use
     mask-start, mask-step, mask-finish, sum-step, sum-finish, sum-overflow
+from Rattle.anbani.crate.proofs.AlphabetSupport use bytes-finish, conversion-map
 from Rattle.core.specs.Text.Utf8 use IsFirst
-from std.List use []
 from std.Path use subst, sym, ◌≡◌
 
 pub mod Support
@@ -74,3 +85,86 @@ numerals-numeric_value-returns known characters encoded =
         empty known.loop-c.invariant in
     let same = sum-finish bytes total finished characters encoded in
     grind same
+
+-- Relate the implementation's static string-reference model to the canonical bytes.
+tables-model : map (map (λ (value : Text). value.now)) generated-alphabet-TABLES-value ≡ tables
+tables-model = refl
+
+row-bytes : (target : ℕ) (row : List Text) →
+    target < length generated-alphabet-TABLES-value →
+    get_elem? generated-alphabet-TABLES-value target ≡ some row →
+    get_or tables target [] ≡ map (λ value. value.now) row
+row-bytes target row fits picked =
+    let raw = generated-alphabet-TABLES-value in
+    let view = map (λ (value : Text). value.now) in
+    let same : get_or raw target [] ≡ row = cc only (picked, get_elem?-eq-get_or raw [] fits) in
+    ap (λ all. get_or all target []) (sym tables-model) ∙
+        get_or-map raw [] target view ∙ ap view same
+
+cell-bytes : (target index : ℕ) (row : List Text) (value : Text) →
+    target < length generated-alphabet-TABLES-value →
+    get_elem? generated-alphabet-TABLES-value target ≡ some row →
+    index < length row → get_elem? row index ≡ some value →
+    get_or (get_or tables target []) index [] ≡ value.now
+cell-bytes target index row value row_fits row_picked fits picked =
+    let view = λ (item : Text). item.now in
+    let same : get_or row index value ≡ value = cc only (picked, get_elem?-eq-get_or row value fits) in
+    ap (λ cells. get_or cells index []) (row-bytes target row row_fits row_picked) ∙
+        get_or-map_of_lt row value [] index view fits ∙ ap view same
+
+row-missing : (target index : ℕ) → length generated-alphabet-TABLES-value ≤ target →
+    get_or (get_or tables target []) index [] ≡ []
+row-missing target index missing =
+    let raw = generated-alphabet-TABLES-value in
+    let view = map (λ (value : Text). value.now) in
+    let empty = ap (λ all. get_or all target []) (sym tables-model) ∙
+        get_or-map raw [] target view ∙ ap view (get_or-eq_default raw [] missing) in
+    ap (λ cells. get_or cells index []) empty
+
+cell-missing : (target index : ℕ) (row : List Text) →
+    target < length generated-alphabet-TABLES-value →
+    get_elem? generated-alphabet-TABLES-value target ≡ some row →
+    length row ≤ index → get_or (get_or tables target []) index [] ≡ []
+cell-missing target index row row_fits row_picked missing =
+    let view = λ (value : Text). value.now in
+    ap (λ cells. get_or cells index []) (row-bytes target row row_fits row_picked) ∙
+        get_or-eq_default (map view row) [] (omega only (length-map row view, missing))
+
+pub alphabet-append_letter-returns-then-not-is_empty : needs.alphabet-append_letter-returns-then-not-is_empty-goal
+alphabet-append_letter-returns-then-not-is_empty known =
+    let same = cell-bytes known.args.target known.in-Some.field-0 known.in-Some-get.field-0.now
+        known.in-Some-get-2.field-0.now grind grind grind grind in
+    grind (same)
+
+pub alphabet-append_letter-returns : needs.alphabet-append_letter-returns-goal
+alphabet-append_letter-returns known =
+    let same : alphabet.letter known.args.source known.args.target known.args.character ≡ encode known.args.character =
+        elim known.after-match-find_index.branch [
+          | inr none ↦ grind
+          | inl found ↦
+            elim found.after-match-get.branch [
+              | inr absent ↦
+                let empty = row-missing known.args.target found.in-Some.field-0 grind in grind empty
+              | inl row ↦
+                elim row.after-match-get-in-Some.branch [
+                  | inr absent ↦
+                    let empty = cell-missing known.args.target found.in-Some.field-0 row.in-Some-get.field-0.now
+                        grind grind grind in grind empty
+                  | inl cell ↦
+                    let picked = cell-bytes known.args.target found.in-Some.field-0 row.in-Some-get.field-0.now
+                        cell.in-Some-get-2.field-0.now grind grind grind grind in grind picked
+                ]
+            ]
+        ] in
+    grind same
+
+pub alphabet-convert_unicameral-returns : needs.alphabet-convert_unicameral-returns-goal
+alphabet-convert_unicameral-returns known characters encoded =
+    let mapper = alphabet.letter known.args.source known.args.target in
+    let bytes = known.args.text.now in
+    let output = known.loop-character.output in
+    let empty : known.loop-character.character-iterator ≡ [] = grind in
+    let finished = subst (λ remaining. alphabet.ByteAccumulator mapper bytes remaining output)
+        empty known.loop-character.invariant in
+    bytes-finish mapper bytes output finished characters encoded ∙
+        sym (conversion-map known.args.source known.args.target characters)
