@@ -4,10 +4,14 @@
   "platform": "x86_64-v3-linux",
   "operations": [
     "core.classify",
+    "core.convert",
+    "core.interpret",
     "toolkit.numeric_value"
   ],
   "proof_claims": [
     "Classification follows the canonical Unicode script classes for valid UTF-8 text.",
-    "Numeric values are the checked sum of canonical Georgian letter values."
-  ]
+    "Numeric values are the checked sum of canonical Georgian letter values.",
+    "Positional conversion uses canonical first-occurrence indices, preserves unmatched scalars and follows the sentence, verse, abbreviation and apostrophe capitalization rules."
+  ],
+  "conversion_scope": "non-morse"
 }

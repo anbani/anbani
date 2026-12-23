@@ -2,7 +2,7 @@
 use crate::generated::alphabet::{SOURCE_INDEX, TABLES};
 
 ghost { use Rattle.anbani.specs.Alphabet as alphabet };
-ghost { from Rattle.core.specs.Text.Utf8 use Encodes };
+ghost { from Rattle.core.specs.Text.Utf8 use Encodes, encode as utf8 };
 
 #[total]
 fn find_in(source: usize, scalar: u32, entries: &[(usize, u32, usize)]) -> Option<usize>
@@ -24,20 +24,44 @@ fn find_index(source: usize, scalar: u32) -> Option<usize>
 }
 
 #[total]
-pub(crate) fn append_letter(output: &mut String, character: char, source: usize, target: usize)
-    ensures { output.new ≡ output.old ++ alphabet.letter source target character }
+fn mapped_letter(character: char, source: usize, target: usize) -> Option<&'static str>
+    ensures {
+        elim result [ Some text ↦ text.now | None ↦ utf8 character ]
+          ≡ alphabet.letter source target character
+    }
 {
     if let Some(index) = find_index(source, character as u32) {
         if let Some(table) = TABLES.get(target) {
             if let Some(value) = table.get(index) {
                 if !value.is_empty() {
-                    output.push_str(*value);
-                    return;
+                    return Some(*value);
                 }
             }
         }
     }
-    output.push(character);
+    None
+}
+
+#[total]
+pub(crate) fn append_letter(output: &mut String, character: char, source: usize, target: usize)
+    ensures { output.new ≡ output.old ++ alphabet.letter source target character }
+{
+    match mapped_letter(character, source, target) {
+        Some(value) => output.push_str(value),
+        None => output.push(character),
+    }
+}
+
+#[total]
+pub(crate) fn first_letter(character: char, source: usize, target: usize) -> char
+    ensures { result ≡ alphabet.first_letter source target character }
+{
+    if let Some(value) = mapped_letter(character, source, target) {
+        if let Some(first) = value.chars().next() {
+            return first;
+        }
+    }
+    character
 }
 
 #[total]

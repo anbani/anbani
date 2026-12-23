@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from conformance import load_fixtures, run  # noqa: E402
 from generators import rattle  # noqa: E402
-from rattle_conformance import DomainError, call_cli, select_fixtures  # noqa: E402
+from rattle_conformance import DomainError, call_cli, command_arguments, select_fixtures, verify_capabilities  # noqa: E402
 from repo_paths import REPO_ROOT  # noqa: E402
 
 
@@ -67,11 +67,11 @@ class RattleConformanceTests(unittest.TestCase):
         self.fixtures = load_fixtures(["golden.json"])
         self.support = json.loads((REPO_ROOT / "packages/rattle/support.json").read_text())
 
-    def test_declared_operations_select_first_slice(self):
+    def test_declared_operations_select_alphabet_slice(self):
         selected = select_fixtures(self.support, self.fixtures)
         vectors = [v for _, data in selected for v in data["vectors"]]
         self.assertEqual({v["id"] for v in vectors}, set(self.support["operations"]))
-        self.assertEqual(len(vectors), 20)
+        self.assertEqual(len(vectors), 72)
 
     def test_alphabet_preview_selects_72_non_morse_vectors(self):
         support = {**self.support, "status": "preview", "conversion_scope": "non-morse",
@@ -87,6 +87,16 @@ class RattleConformanceTests(unittest.TestCase):
     def test_stable_status_requires_complete_shared_suite(self):
         with self.assertRaisesRegex(ValueError, "missing operations"):
             select_fixtures({**self.support, "status": "stable"}, self.fixtures)
+
+    def test_conversion_options_and_capabilities_match_the_native_cli(self):
+        self.assertEqual(command_arguments("core.convert", ["ა", "mkhedruli", "shanidziseuli", {"verse": True, "sentence_caps": False}]),
+                         ["ა", "mkhedruli", "shanidziseuli", "--verse", "--no-sentence-caps"])
+        self.assertEqual(command_arguments("core.convert", ["ა", "mkhedruli", "shanidziseuli", {"verse": "yes"}])[-1], "--invalid-option")
+        with patch("rattle_conformance.subprocess.run", return_value=subprocess.CompletedProcess([], 0, json.dumps(self.support["operations"]), "")):
+            verify_capabilities(Path("/abs/anbani-rattle"), self.support)
+        with patch("rattle_conformance.subprocess.run", return_value=subprocess.CompletedProcess([], 0, '[]', "")):
+            with self.assertRaisesRegex(ValueError, "differ"):
+                verify_capabilities(Path("/abs/anbani-rattle"), self.support)
 
     def test_cli_distinguishes_domain_errors_from_executable_failures(self):
         with patch("rattle_conformance.subprocess.run", return_value=subprocess.CompletedProcess([], 2, "", "invalid")):

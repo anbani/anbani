@@ -1,0 +1,168 @@
+//! Native script conversion and interpretation.
+use crate::alphabet::convert_unicameral;
+use crate::generated::alphabet::KEYS;
+use crate::generated::names::{ALIASES, BICAMERAL, SOURCES, VERSIONED_TARGETS};
+pub use crate::bicameral::Options;
+
+ghost { use Rattle.anbani.specs.Convert as conversion };
+ghost { from Rattle.core.specs.Text.Utf8 use Encodes };
+
+
+/// Conversion failures identify unsupported names and undetectable input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConversionError {
+    UnsupportedSource,
+    UnsupportedTarget,
+    UndetectableScript,
+}
+
+#[total]
+fn canonical(name: &str) -> &str
+    ensures { result.now ≡ conversion.canonical name.now }
+{
+    for entry in &ALIASES {
+        if entry.0 == name {
+            return entry.1;
+        }
+    }
+    name
+}
+
+#[total]
+fn source(name: &str) -> Option<usize>
+    ensures { result ≡ conversion.source name.now }
+{
+    let key = canonical(name);
+    for entry in &SOURCES {
+        if entry.0 == key {
+            return Some(entry.1);
+        }
+    }
+    None
+}
+
+#[total]
+fn style(name: &str) -> Option<(usize, usize)>
+    ensures { result ≡ conversion.style name.now }
+{
+    let key = canonical(name);
+    for entry in &BICAMERAL {
+        if entry.0 == key {
+            return Some((entry.1, entry.2));
+        }
+    }
+    None
+}
+
+/// Mode 0 selects a table, while mode 1 selects an upper/lower pair.
+#[total]
+fn target(name: &str) -> Option<(u8, usize, usize)>
+    ensures { result ≡ conversion.target name.now }
+{
+    let mut key = canonical(name);
+    for entry in &VERSIONED_TARGETS {
+        if key == entry.0 {
+            key = entry.1;
+            break;
+        }
+    }
+    if let Some(pair) = style(key) {
+        return Some((1, pair.0, pair.1));
+    }
+    for index in 0..KEYS.len() {
+        if KEYS[index] == key {
+            return Some((0, index, 0));
+        }
+    }
+    None
+}
+
+#[total]
+fn convert_resolved(text: &str, from: usize, dest: (u8, usize, usize), options: Options) -> String
+    ensures {
+        (chars : List ℕ) → Encodes chars text.now → result ≡
+          conversion.resolved chars from dest options.sentence_caps options.apostrophe_caps options.verse
+    }
+{
+    match dest.0 {
+        0 => convert_unicameral(text, from, dest.1),
+        _ => crate::bicameral::convert(text, from, dest.1, dest.2, options),
+    }
+}
+
+#[total]
+fn convert_to(text: &str, from: usize, name: &str, options: Options) -> Result<String, ConversionError>
+    ensures {
+        (chars : List ℕ) → Encodes chars text.now →
+        elim result [ Ok converted ↦ Some converted | Err _ ↦ None ] ≡
+          conversion.to_target chars from name.now options.sentence_caps options.apostrophe_caps options.verse
+    }
+{
+    match target(name) {
+        Some(dest) => Ok(convert_resolved(text, from, dest, options)),
+        None => Err(ConversionError::UnsupportedTarget),
+    }
+}
+
+/// Convert from a positional alphabet, with default capitalization.
+#[total]
+pub fn convert(text: &str, from: &str, to: &str) -> Result<String, ConversionError>
+    ensures {
+        (chars : List ℕ) → Encodes chars text.now →
+        elim result [ Ok converted ↦ Some converted | Err _ ↦ None ] ≡
+          conversion.convert chars from.now to.now true true false
+    }
+{
+    convert_with(text, from, to, Options { sentence_caps: true, apostrophe_caps: true, verse: false })
+}
+
+/// Convert with explicit sentence, apostrophe and verse capitalization controls.
+#[total]
+pub fn convert_with(text: &str, from: &str, to: &str, options: Options) -> Result<String, ConversionError>
+    ensures {
+        (chars : List ℕ) → Encodes chars text.now →
+        elim result [ Ok converted ↦ Some converted | Err _ ↦ None ] ≡
+          conversion.convert chars from.now to.now options.sentence_caps options.apostrophe_caps options.verse
+    }
+{
+    let src = match source(from) {
+        Some(index) => index,
+        None => return Err(ConversionError::UnsupportedSource),
+    };
+    convert_to(text, src, to, options)
+}
+
+/// Detect the input script, fold bicameral text to its lower alphabet, and convert.
+#[total]
+pub fn interpret(text: &str, to: &str) -> Result<String, ConversionError>
+    ensures {
+        (chars : List ℕ) → Encodes chars text.now →
+        elim result [ Ok converted ↦ Some converted | Err _ ↦ None ] ≡
+          conversion.interpret chars (specs.label (specs.mask_chars chars)) to.now
+    }
+{
+    let name = crate::script::classify(text);
+    if name == "unknown" {
+        return Err(ConversionError::UndetectableScript);
+    }
+    if let Some(pair) = style(name) {
+        let folded = convert_unicameral(text, pair.0, pair.1);
+        convert_to(folded.as_str(), pair.1, to, Options { sentence_caps: true, apostrophe_caps: true, verse: false })
+    } else {
+        convert(text, name, to)
+    }
+}
+
+#[test]
+fn shared_conversion_examples() {
+    assert_eq!(convert("ანბანი", "mkhedruli", "mtavruli").unwrap().as_str(), "ᲐᲜᲑᲐᲜᲘ");
+    assert_eq!(convert("ა̈ ა̄̈ უ̂", "mkhedruli", "mtavruli").unwrap().as_str(), "Ა̈ Ა̄̈ Უ̂");
+    assert_eq!(convert("ერთი\nორი", "mkhedruli", "shanidziseuli").unwrap().as_str(), "Ⴄრთი\nორი");
+    let mut options = Options::default();
+    options.verse = true;
+    assert_eq!(convert_with("ერთი\nორი", "mkhedruli", "shanidziseuli", options).unwrap().as_str(), "Ⴄრთი\nႭრი");
+    assert_eq!(convert("ჩავედით ქ. თბილისში", "mkhedruli", "shanidziseuli").unwrap().as_str(), "Ⴙავედით ქ. თბილისში");
+    assert_eq!(interpret("Ⴀა", "asomtavruli").unwrap().as_str(), "ႠႠ");
+    assert!(convert("ანბანი", "unknown", "mtavruli").is_err());
+    assert!(interpret("12345", "mtavruli").is_err());
+}

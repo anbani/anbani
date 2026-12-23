@@ -54,8 +54,21 @@ def select_fixtures(support: dict, fixtures: list) -> list:
     return selected
 
 
+def command_arguments(operation: str, args: list) -> list[str]:
+    if operation == "core.convert" and len(args) == 4 and isinstance(args[3], dict):
+        result = [str(arg) for arg in args[:3]]
+        valid = {"verse", "sentence_caps", "apostrophe_caps"}
+        for key, enabled in args[3].items():
+            if key not in valid or type(enabled) is not bool:
+                result.append("--invalid-option")
+            else:
+                result.append("--" + ("" if enabled else "no-") + key.replace("_", "-"))
+        return result
+    return [arg if isinstance(arg, str) else json.dumps(arg, ensure_ascii=False, separators=(",", ":")) for arg in args]
+
+
 def call_cli(executable: Path, operation: str, args: list):
-    arguments = [arg if isinstance(arg, str) else json.dumps(arg, ensure_ascii=False, separators=(",", ":")) for arg in args]
+    arguments = command_arguments(operation, args)
     if arguments and isinstance(args[0], str):
         command = [str(executable), "call-stdin", operation, *arguments[1:]]
         stdin = arguments[0]
@@ -71,6 +84,18 @@ def call_cli(executable: Path, operation: str, args: list):
     return json.loads(process.stdout)
 
 
+def verify_capabilities(executable: Path, support: dict) -> None:
+    result = subprocess.run([str(executable), "capabilities"], input="", capture_output=True,
+                            encoding="utf-8", timeout=60, check=False)
+    if result.returncode != 0:
+        raise ValueError("Rattle CLI capabilities command failed")
+    operations = json.loads(result.stdout)
+    if not isinstance(operations, list) or any(type(op) is not str for op in operations):
+        raise ValueError("Rattle CLI capabilities is not a list of operation IDs")
+    if len(set(operations)) != len(operations) or set(operations) != set(support["operations"]):
+        raise ValueError("Rattle executable capabilities differ from the support manifest")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cli", type=Path, required=True)
@@ -81,6 +106,7 @@ def main() -> int:
     try:
         fixtures = select_fixtures(support, load_fixtures(["golden.json"], args.spec_dir))
         executable = args.cli.resolve(strict=True)
+        verify_capabilities(executable, support)
     except (OSError, ValueError) as error:
         parser.exit(2, f"Rattle conformance setup failed: {error}\n")
     return 0 if run("Rattle", lambda op, params: call_cli(executable, op, params), fixtures, DomainError) else 1

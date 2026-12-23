@@ -46,7 +46,8 @@
       "consumers": [
         "python",
         "rust",
-        "js"
+        "js",
+        "rattle"
       ]
     },
     {

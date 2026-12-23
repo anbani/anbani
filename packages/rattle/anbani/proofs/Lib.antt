@@ -130,34 +130,6 @@ cell-missing target index row row_fits row_picked missing =
     ap (λ cells. get_or cells index []) (row-bytes target row row_fits row_picked) ∙
         get_or-eq_default (map view row) [] (omega only (length-map row view, missing))
 
-pub alphabet-append_letter-returns-then-not-is_empty : needs.alphabet-append_letter-returns-then-not-is_empty-goal
-alphabet-append_letter-returns-then-not-is_empty known =
-    let same = cell-bytes known.args.target known.in-Some.field-0 known.in-Some-get.field-0.now
-        known.in-Some-get-2.field-0.now grind grind grind grind in
-    grind (same)
-
-pub alphabet-append_letter-returns : needs.alphabet-append_letter-returns-goal
-alphabet-append_letter-returns known =
-    let same : alphabet.letter known.args.source known.args.target known.args.character ≡ encode known.args.character =
-        elim known.after-match-find_index.branch [
-          | inr none ↦ grind
-          | inl found ↦
-            elim found.after-match-get.branch [
-              | inr absent ↦
-                let empty = row-missing known.args.target found.in-Some.field-0 grind in grind empty
-              | inl row ↦
-                elim row.after-match-get-in-Some.branch [
-                  | inr absent ↦
-                    let empty = cell-missing known.args.target found.in-Some.field-0 row.in-Some-get.field-0.now
-                        grind grind grind in grind empty
-                  | inl cell ↦
-                    let picked = cell-bytes known.args.target found.in-Some.field-0 row.in-Some-get.field-0.now
-                        cell.in-Some-get-2.field-0.now grind grind grind grind in grind picked
-                ]
-            ]
-        ] in
-    grind same
-
 pub alphabet-convert_unicameral-returns : needs.alphabet-convert_unicameral-returns-goal
 alphabet-convert_unicameral-returns known characters encoded =
     let mapper = alphabet.letter known.args.source known.args.target in

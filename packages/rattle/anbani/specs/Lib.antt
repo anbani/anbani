@@ -1,6 +1,10 @@
 pub mod Letters
 pub mod AlphabetData
 pub mod Alphabet
+pub mod Bicameral
+pub mod Abbreviations
+pub mod NamesData
+pub mod Convert
 
 from Rattle.anbani.specs.Letters use mkhedruli, mtavruli, asomtavruli, nuskhuri, latin, cyrillic, braille, numerals
 from Rattle.core.specs.Text.Utf8 use Encodes

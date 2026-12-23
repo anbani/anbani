@@ -1,0 +1,298 @@
+//! Sentence, verse and apostrophe capitalization for the Georgian bicameral styles.
+use crate::alphabet::{append_letter, convert_unicameral, first_letter};
+use crate::generated::abbreviations::ABBREVIATIONS;
+
+ghost { use Rattle.anbani.specs.Bicameral as bicameral };
+ghost { from Rattle.core.specs.Text.Utf8 use Encodes };
+ghost { from Rattle.core.specs.Text.Characters use characters_of };
+
+/// The controls for capital placement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Options {
+    pub sentence_caps: bool,
+    pub apostrophe_caps: bool,
+    pub verse: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self { sentence_caps: true, apostrophe_caps: true, verse: false }
+    }
+}
+
+#[total]
+fn characters(text: &str) -> Vec<char>
+    ensures { result ≡ characters_of text.now }
+{
+    let mut result = Vec::new();
+    for character in text.chars() {
+        result.push(character);
+    }
+    result
+}
+
+#[total]
+fn is_georgian(c: char) -> bool
+    ensures { result ≡ bicameral.georgian c }
+{
+    crate::script::mask_of(c as u32) & 15 != 0
+}
+
+#[total]
+fn is_sentence_letter(c: char) -> bool
+    ensures { result ≡ bicameral.sentence_letter c }
+{
+    let code = c as u32;
+    is_georgian(c) || (48 <= code && code <= 57) ||
+        (65 <= code && code <= 90) || (97 <= code && code <= 122)
+}
+
+#[total]
+fn is_space(c: char) -> bool
+    ensures { result ≡ bicameral.whitespace c }
+{
+    let code = c as u32;
+    (9 <= code && code <= 13) || (28 <= code && code <= 32) || code == 133 ||
+        code == 160 || code == 5760 || (8192 <= code && code <= 8202) ||
+        code == 8232 || code == 8233 || code == 8239 || code == 8287 || code == 12288
+}
+
+#[total]
+fn is_horizontal(c: char) -> bool
+    ensures { result ≡ bicameral.horizontal c }
+{
+    c == ' ' || c == '\t'
+}
+
+#[total]
+fn is_dash(c: char) -> bool
+    ensures { result ≡ bicameral.dash c }
+{
+    c == '—' || c == '–' || c == '-'
+}
+
+#[total]
+fn is_quote(c: char) -> bool
+    ensures { result ≡ bicameral.opening_quote c }
+{
+    c == '„' || c == '“' || c == '"' || c == '«'
+}
+
+#[total]
+fn is_opener(c: char) -> bool
+    ensures { result ≡ bicameral.opener c }
+{
+    is_quote(c) || c == '‘' || c == '(' || c == '['
+}
+
+#[total]
+fn is_closer(c: char) -> bool
+    ensures { result ≡ bicameral.closer c }
+{
+    c == '”' || c == '“' || c == '"' || c == '»' || c == '’' || c == ')' || c == ']'
+}
+
+#[total]
+fn is_stop(c: char) -> bool
+    ensures { result ≡ bicameral.sentence_stop c }
+{
+    c == '?' || c == '.' || c == '!' || c == '჻'
+}
+
+#[total]
+fn skip_character(c: char, mode: u8) -> bool
+    ensures { result ≡ bicameral.skips mode c }
+{
+    match mode {
+        0 => is_horizontal(c),
+        1 => is_space(c) || is_opener(c) || is_dash(c),
+        2 => is_opener(c),
+        3 => is_closer(c),
+        4 => is_space(c),
+        _ => is_horizontal(c) || is_opener(c) || is_dash(c),
+    }
+}
+
+#[total]
+fn skip(cs: &[char], start: usize, mode: u8) -> usize
+    ensures { result ≡ bicameral.skip cs.now start mode }
+    ensures bounds { start ≤ result × (start ≤ length cs.now → result ≤ length cs.now) }
+{
+    let mut index = start;
+    while index < cs.len() && skip_character(cs[index], mode) {
+        index += 1;
+    }
+    index
+}
+
+#[total]
+fn letter_at(cs: &[char], index: usize) -> Option<usize>
+    ensures { result ≡ bicameral.letter_at cs.now index }
+    ensures bound { (hit : ℕ) → result ≡ Some hit → hit ≡ index × hit < length cs.now }
+{
+    if index < cs.len() && is_sentence_letter(cs[index]) { Some(index) } else { None }
+}
+
+#[total]
+fn sentence_at(cs: &[char], abbr: &[bool], i: usize) -> Option<usize>
+    requires { i < length cs.now × length abbr.now ≡ length cs.now }
+    ensures { result ≡ bicameral.sentence_at cs.now abbr.now i }
+    ensures bound { (hit : ℕ) → result ≡ Some hit → i ≤ hit × hit < length cs.now }
+{
+    let para = if i == 0 {
+        Some(0)
+    } else if cs[i] == '\n' {
+        let j = skip(cs, i + 1, 0);
+        if j < cs.len() && cs[j] == '\n' { Some(j + 1) } else { None }
+    } else {
+        None
+    };
+    if let Some(j) = para {
+        if let Some(hit) = letter_at(cs, skip(cs, j, 1)) {
+            return Some(hit);
+        }
+    }
+    if cs[i] == '\n' {
+        let j = skip(cs, i + 1, 0);
+        if j < cs.len() && is_dash(cs[j]) {
+            let k = skip(cs, j + 1, 0);
+            if let Some(hit) = letter_at(cs, skip(cs, k, 2)) {
+                return Some(hit);
+            }
+        }
+    }
+    if is_stop(cs[i]) && !abbr[i] {
+        let j = skip(cs, i + 1, 3);
+        let k = skip(cs, j, 4);
+        if k > j {
+            if let Some(hit) = letter_at(cs, skip(cs, k, 2)) {
+                return Some(hit);
+            }
+        }
+    }
+    if cs[i] == ':' {
+        let j = skip(cs, i + 1, 4);
+        if j < cs.len() && is_quote(cs[j]) {
+            if let Some(hit) = letter_at(cs, j + 1) {
+                return Some(hit);
+            }
+        }
+    }
+    None
+}
+
+#[total]
+fn abbreviation_at(cs: &[char], key: &[char], start: usize) -> bool
+    ensures { result ≡ bicameral.abbreviation_at cs.now key.now start }
+{
+    if start > cs.len() || key.len() > cs.len() - start {
+        return false;
+    }
+    let end = start + key.len();
+    if start > 0 && is_georgian(cs[start - 1]) {
+        return false;
+    }
+    if end < cs.len() && is_georgian(cs[end]) {
+        return false;
+    }
+    for index in 0..key.len() {
+        if cs[start + index] != key[index] {
+            return false;
+        }
+    }
+    true
+}
+
+#[total]
+fn key_stop(cs: &[char], key: &[char], final_ends: bool, i: usize) -> bool
+    ensures { result ≡ bicameral.key_stop (length key.now) cs.now key.now final_ends i 0 }
+{
+    for offset in 0..key.len() {
+        if key[offset] == '.' && offset <= i && !(final_ends && offset + 1 == key.len()) &&
+            abbreviation_at(cs, key, i - offset)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+#[total]
+fn abbreviation_stops(cs: &[char], lower: usize) -> Vec<bool>
+    ensures { result ≡ bicameral.abbreviation_mask cs.now lower }
+    ensures len { length result ≡ length cs.now }
+{
+    let mut keys = Vec::new();
+    for entry in &ABBREVIATIONS {
+        let converted = convert_unicameral(entry.0, 1, lower);
+        keys.push((characters(converted.as_str()), entry.1));
+    }
+    let mut mask = Vec::new();
+    for i in 0..cs.len() {
+        let mut hit = false;
+        if cs[i] == '.' {
+            for entry in &keys {
+                if key_stop(cs, &entry.0, entry.1, i) {
+                    hit = true;
+                    break;
+                }
+            }
+        }
+        mask.push(hit);
+    }
+    mask
+}
+
+#[total]
+fn capitalise(cs: &mut [char], at: usize, lower: usize, upper: usize)
+    requires { at < length cs.old }
+    ensures { cs.new ≡ bicameral.capitalise cs.old at lower upper }
+{
+    cs[at] = first_letter(cs[at], lower, upper);
+}
+
+#[total]
+pub(crate) fn convert(text: &str, source: usize, upper: usize, lower: usize, options: Options) -> String
+    ensures {
+        (chars : List ℕ) → Encodes chars text.now →
+          result ≡ bicameral.convert chars source upper lower
+              options.sentence_caps options.apostrophe_caps options.verse
+    }
+{
+    let folded = convert_unicameral(text, source, lower);
+    let mut cs = characters(folded.as_str());
+    if options.sentence_caps {
+        let abbr = abbreviation_stops(&cs, lower);
+        let mut i = 0;
+        while i < cs.len() {
+            if let Some(at) = sentence_at(&cs, &abbr, i) {
+                capitalise(&mut cs, at, lower, upper);
+                i = at + 1;
+            } else {
+                i += 1;
+            }
+        }
+    }
+    if options.verse {
+        for i in 0..cs.len() {
+            if i == 0 || cs[i - 1] == '\n' {
+                if let Some(at) = letter_at(&cs, skip(&cs, i, 5)) {
+                    capitalise(&mut cs, at, lower, upper);
+                }
+            }
+        }
+    }
+    let mut output = String::new();
+    let mut i = 0;
+    while i < cs.len() {
+        let c = cs[i];
+        if options.apostrophe_caps && is_georgian(c) && i + 1 < cs.len() && cs[i + 1] == '\'' {
+            append_letter(&mut output, c, lower, upper);
+            i += 2;
+        } else {
+            output.push(c);
+            i += 1;
+        }
+    }
+    output
+}

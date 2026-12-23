@@ -6,3 +6,5 @@ Source-specific licenses and attribution are retained; this is not a relicensing
 common/data/scripts/letters.json — GPL-3.0-only
   https://github.com/Anbani/anbani.js/blob/879e08c9f07af12c574644238590eec31b4611e1/src/lib/data.mjs
   Ordered arrays and regex sources extracted without Unicode normalization; citations in data/scripts/README.md.
+common/data/nlp/georgian_contractions.csv — GPL (existing Python metadata; GPLv3 classifier)
+  https://github.com/Anbani/anbani.py/blob/9b79bf0244c3f2ec3bdd5b6ff281816d57034e5b/anbani/data/georgian_contractions.csv

@@ -1,0 +1,186 @@
+-- Sentence-start, abbreviation, verse and apostrophe capitalization.
+from Prim.Native.Nat use zero, suc
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], bit_and, cond, drop, eqb, false, leb, length,
+    ltb, not, take, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌||◌, ◌∷◌
+from Rattle.core.specs.Text.Utf8 use encode as utf8
+from Rattle.core.specs.Text.Characters use characters_of
+from native.List use get_or, set
+from Rattle.anbani.specs.Letters use mkhedruli, mtavruli, asomtavruli, nuskhuri
+use Rattle.anbani.specs.Alphabet as alphabet
+from Rattle.anbani.specs.Abbreviations use abbreviations
+
+abbrev pub in_ranges : ℕ → List (ℕ × ℕ) → Bool
+in_ranges _ [] = false
+in_ranges c (bounds ∷ rest) = (leb bounds.0 c && leb c bounds.1) || in_ranges c rest
+
+abbrev pub georgian : ℕ → Bool
+georgian c = in_ranges c mkhedruli || in_ranges c mtavruli ||
+    in_ranges c asomtavruli || in_ranges c nuskhuri
+
+abbrev pub sentence_letter : ℕ → Bool
+sentence_letter c = georgian c || (leb 48 c && leb c 57) ||
+    (leb 65 c && leb c 90) || (leb 97 c && leb c 122)
+
+abbrev pub whitespace : ℕ → Bool
+whitespace c =
+    (leb 9 c && leb c 13) || (leb 28 c && leb c 32) || eqb c 133 ||
+    eqb c 160 || eqb c 5760 || (leb 8192 c && leb c 8202) ||
+    eqb c 8232 || eqb c 8233 || eqb c 8239 || eqb c 8287 || eqb c 12288
+
+abbrev pub horizontal : ℕ → Bool
+horizontal c = eqb c 32 || eqb c 9
+
+abbrev pub dash : ℕ → Bool
+dash c = eqb c 8212 || eqb c 8211 || eqb c 45
+
+abbrev pub opening_quote : ℕ → Bool
+opening_quote c = eqb c 8222 || eqb c 8220 || eqb c 34 || eqb c 171
+
+abbrev pub opener : ℕ → Bool
+opener c = opening_quote c || eqb c 8216 || eqb c 40 || eqb c 91
+
+abbrev pub closer : ℕ → Bool
+closer c = eqb c 8221 || eqb c 8220 || eqb c 34 || eqb c 187 ||
+    eqb c 8217 || eqb c 41 || eqb c 93
+
+abbrev pub sentence_stop : ℕ → Bool
+sentence_stop c = eqb c 63 || eqb c 46 || eqb c 33 || eqb c 4347
+
+-- 0: horizontal; 1: paragraph prefix; 2: opener; 3: closer;
+-- 4: whitespace; 5: verse prefix.
+abbrev pub skips : ℕ → ℕ → Bool
+skips mode c =
+    cond (eqb mode 0) (horizontal c)
+    (cond (eqb mode 1) (whitespace c || opener c || dash c)
+    (cond (eqb mode 2) (opener c)
+    (cond (eqb mode 3) (closer c)
+    (cond (eqb mode 4) (whitespace c)
+      (horizontal c || opener c || dash c)))))
+
+abbrev pub skip_with : ℕ → List ℕ → ℕ → ℕ → ℕ
+skip_with zero _ i _ = i
+skip_with (suc fuel) cs i mode =
+    cond (ltb i (length cs) && skips mode (get_or cs i 0))
+        (skip_with fuel cs (i + 1) mode) i
+
+abbrev pub skip : List ℕ → ℕ → ℕ → ℕ
+skip cs i mode = skip_with (length cs - i) cs i mode
+
+abbrev pub letter_at : List ℕ → ℕ → Option ℕ
+letter_at cs j =
+    cond (ltb j (length cs) && sentence_letter (get_or cs j 0)) (Some j) None
+
+abbrev pub choose : Option ℕ → Option ℕ → Option ℕ
+choose (Some hit) _ = Some hit
+choose None fallback = fallback
+
+abbrev pub paragraph : List ℕ → ℕ → Option ℕ
+paragraph cs i =
+    cond (eqb i 0) (letter_at cs (skip cs 0 1))
+      (cond (eqb (get_or cs i 0) 10)
+        (let j = skip cs (i + 1) 0 in
+         cond (ltb j (length cs) && eqb (get_or cs j 0) 10)
+            (letter_at cs (skip cs (j + 1) 1)) None)
+        None)
+
+abbrev pub dialogue : List ℕ → ℕ → Option ℕ
+dialogue cs i =
+    cond (eqb (get_or cs i 0) 10)
+      (let j = skip cs (i + 1) 0 in
+       cond (ltb j (length cs) && dash (get_or cs j 0))
+        (letter_at cs (skip cs (skip cs (j + 1) 0) 2)) None) None
+
+abbrev pub terminated : List ℕ → List Bool → ℕ → Option ℕ
+terminated cs abbr i =
+    cond (sentence_stop (get_or cs i 0) && not (get_or abbr i false))
+      (let j = skip cs (i + 1) 3 in
+       let k = skip cs j 4 in
+       cond (ltb j k) (letter_at cs (skip cs k 2)) None) None
+
+abbrev pub quoted : List ℕ → ℕ → Option ℕ
+quoted cs i =
+    cond (eqb (get_or cs i 0) 58)
+      (let j = skip cs (i + 1) 4 in
+       cond (ltb j (length cs) && opening_quote (get_or cs j 0))
+          (letter_at cs (j + 1)) None) None
+
+abbrev pub sentence_at : List ℕ → List Bool → ℕ → Option ℕ
+sentence_at cs abbr i =
+    choose (paragraph cs i)
+      (choose (dialogue cs i) (choose (terminated cs abbr i) (quoted cs i)))
+
+abbrev pub same : List ℕ → List ℕ → Bool
+same [] [] = true
+same (a ∷ rest_a) (b ∷ rest_b) = eqb a b && same rest_a rest_b
+same _ _ = false
+
+abbrev pub abbreviation_at : List ℕ → List ℕ → ℕ → Bool
+abbreviation_at cs key start =
+    let end = start + length key in
+    leb end (length cs) &&
+      same key (take (length key) (drop start cs)) &&
+      (eqb start 0 || not (georgian (get_or cs (start - 1) 0))) &&
+      (eqb end (length cs) || not (georgian (get_or cs end 0)))
+
+abbrev pub key_stop : ℕ → List ℕ → List ℕ → Bool → ℕ → ℕ → Bool
+key_stop zero _ _ _ _ _ = false
+key_stop (suc fuel) cs key final i offset =
+    (eqb (get_or key offset 0) 46 && leb offset i &&
+      not (final && eqb (offset + 1) (length key)) && abbreviation_at cs key (i - offset))
+    || key_stop fuel cs key final i (offset + 1)
+
+abbrev pub abbr_in : List ℕ → ℕ → ℕ → List (List ℕ × Bool) → Bool
+abbr_in _ _ _ [] = false
+abbr_in cs lower i (entry ∷ rest) =
+    let key = alphabet.convert_chars 1 lower (characters_of entry.0) in
+    key_stop (length key) cs key entry.1 i 0 || abbr_in cs lower i rest
+
+abbrev pub mask_from : ℕ → List ℕ → ℕ → ℕ → List Bool
+mask_from zero _ _ _ = []
+mask_from (suc fuel) cs lower i =
+    (eqb (get_or cs i 0) 46 && abbr_in cs lower i abbreviations)
+      ∷ mask_from fuel cs lower (i + 1)
+
+abbrev pub abbreviation_mask : List ℕ → ℕ → List Bool
+abbreviation_mask cs lower = mask_from (length cs) cs lower 0
+
+abbrev pub capitalise : List ℕ → ℕ → ℕ → ℕ → List ℕ
+capitalise cs at lower upper =
+    set cs at (alphabet.first_letter lower upper (get_or cs at 0))
+
+abbrev pub sentence_caps_from : ℕ → List ℕ → List Bool → ℕ → ℕ → ℕ → List ℕ
+sentence_caps_from zero cs _ _ _ _ = cs
+sentence_caps_from (suc fuel) cs abbr i lower upper =
+    cond (ltb i (length cs))
+      (elim (sentence_at cs abbr i) [
+        Some hit ↦ sentence_caps_from fuel (capitalise cs hit lower upper) abbr (hit + 1) lower upper
+        | None ↦ sentence_caps_from fuel cs abbr (i + 1) lower upper
+      ]) cs
+
+abbrev pub verse_caps_from : ℕ → List ℕ → ℕ → ℕ → ℕ → List ℕ
+verse_caps_from zero cs _ _ _ = cs
+verse_caps_from (suc fuel) cs i lower upper =
+    let edited =
+        cond (eqb i 0 || eqb (get_or cs (i - 1) 0) 10)
+          (elim (letter_at cs (skip cs i 5)) [
+            Some hit ↦ capitalise cs hit lower upper
+            | None ↦ cs
+          ]) cs
+      in verse_caps_from fuel edited (i + 1) lower upper
+
+abbrev pub finish : ℕ → ℕ → Bool → List ℕ → List ℕ
+finish _ _ _ [] = []
+finish _ _ _ (c ∷ []) = utf8 c
+finish lower upper apostrophe (c ∷ next ∷ rest) =
+    cond (apostrophe && georgian c && eqb next 39)
+      (alphabet.letter lower upper c ++ finish lower upper apostrophe rest)
+      (utf8 c ++ finish lower upper apostrophe (next ∷ rest))
+
+abbrev pub convert : List ℕ → ℕ → ℕ → ℕ → Bool → Bool → Bool → List ℕ
+convert text source upper lower sentence apostrophe verse =
+    let folded = alphabet.convert_chars source lower text in
+    let sentences = cond sentence
+        (sentence_caps_from (length folded) folded (abbreviation_mask folded lower) 0 lower upper) folded in
+    let verses = cond verse (verse_caps_from (length sentences) sentences 0 lower upper) sentences in
+    finish lower upper apostrophe verses

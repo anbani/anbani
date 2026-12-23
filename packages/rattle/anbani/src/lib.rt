@@ -2,9 +2,12 @@
 
 mod generated;
 pub(crate) mod alphabet;
+mod bicameral;
+pub mod convert;
 pub mod numerals;
 pub mod script;
 
 pub const VERSION: &str = "4.0.0-alpha.1";
 pub use script::classify;
+pub use convert::{convert, convert_with, interpret};
 pub use numerals::numeric_value;

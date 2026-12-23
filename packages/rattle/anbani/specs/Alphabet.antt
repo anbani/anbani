@@ -1,6 +1,7 @@
 -- Byte-level semantics of canonical positional character conversion.
 from Rattle.anbani.specs.AlphabetData use source_index, tables
 from Rattle.core.specs.Text.Utf8 use Encodes, encode
+from Rattle.core.specs.Text.Characters use characters_of
 from RattleGenerated.Prelude use List, None, Option, Some, [], Bool, cond, eqb, ℕ, ◌&&◌, ◌++◌, ◌∷◌, ◌≡◌
 from native.List use get_or, length
 
@@ -34,3 +35,13 @@ ByteAccumulator mapper original remaining output =
     (characters : List ℕ) → Encodes characters original →
     (later : List ℕ) × Encodes later remaining ×
     (output ++ map_bytes mapper later ≡ map_bytes mapper characters)
+
+-- Use the upstream UTF-8 character model for scalar-based capitalization.
+abbrev pub letter_chars : ℕ → ℕ → ℕ → List ℕ
+letter_chars source target code = characters_of (letter source target code)
+
+abbrev pub convert_chars : ℕ → ℕ → List ℕ → List ℕ
+convert_chars source target chars = characters_of (convert source target chars)
+
+abbrev pub first_letter : ℕ → ℕ → ℕ → ℕ
+first_letter source target code = get_or (letter_chars source target code) 0 code

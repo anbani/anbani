@@ -5,6 +5,92 @@
 use std::io::Read;
 
 #[unconfined]
+fn print_json_string(text: &str) {
+    let mut output = String::new();
+    output.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => output.push_str("\\\""),
+            '\\' => output.push_str("\\\\"),
+            _ => {
+                let scalar = c as u32;
+                if scalar < 32 {
+                    let hex = b"0123456789abcdef";
+                    output.push_str("\\u00");
+                    output.push(hex[(scalar / 16) as usize] as char);
+                    output.push(hex[(scalar % 16) as usize] as char);
+                } else {
+                    output.push(c);
+                }
+            }
+        }
+    }
+    output.push('"');
+    println!("{}", output);
+}
+
+fn options(arguments: &[String]) -> Option<anbani::convert::Options> {
+    let mut opts = anbani::convert::Options::default();
+    for argument in arguments {
+        match argument.as_str() {
+            "--verse" => opts.verse = true,
+            "--no-verse" => opts.verse = false,
+            "--sentence-caps" => opts.sentence_caps = true,
+            "--no-sentence-caps" => opts.sentence_caps = false,
+            "--apostrophe-caps" => opts.apostrophe_caps = true,
+            "--no-apostrophe-caps" => opts.apostrophe_caps = false,
+            _ => return None,
+        }
+    }
+    Some(opts)
+}
+
+#[unconfined]
+fn dispatch(operation: &str, text: &str, arguments: &[String]) -> u8 {
+    match operation {
+        "core.classify" | "toolkit.numeric_value" => {
+            if !arguments.is_empty() {
+                eprintln!("unexpected argument");
+                return 2;
+            }
+            if operation == "core.classify" {
+                print_json_string(anbani::classify(text));
+                return 0;
+            }
+            match anbani::numeric_value(text) {
+                Some(value) => { println!("{}", value); 0 }
+                None => { eprintln!("numeric value overflow"); 2 }
+            }
+        }
+        "core.convert" => {
+            if arguments.len() < 2 {
+                eprintln!("conversion requires source and target");
+                return 2;
+            }
+            let opts = match options(&arguments[2..]) {
+                Some(value) => value,
+                None => { eprintln!("unknown conversion option"); return 2; }
+            };
+            match anbani::convert_with(text, arguments[0].as_str(), arguments[1].as_str(), opts) {
+                Ok(value) => { print_json_string(value.as_str()); 0 }
+                Err(_) => { eprintln!("conversion rejected"); 2 }
+            }
+        }
+        "core.interpret" => {
+            if arguments.len() != 1 {
+                eprintln!("interpretation requires a target");
+                return 2;
+            }
+            match anbani::interpret(text, arguments[0].as_str()) {
+                Ok(value) => { print_json_string(value.as_str()); 0 }
+                Err(_) => { eprintln!("interpretation rejected"); 2 }
+            }
+        }
+        _ => { eprintln!("unsupported operation"); 2 }
+    }
+}
+
+#[unconfined]
 fn main() -> u8 {
     let mut args = match std::env::try_args() {
         Ok(args) => args,
@@ -24,12 +110,13 @@ fn main() -> u8 {
     match command.as_str() {
         "--version" => { println!("{}", anbani::VERSION); 0 }
         "--help" => {
-            println!("anbani-rattle call <core.classify|toolkit.numeric_value> <text>");
-            println!("anbani-rattle call-stdin <core.classify|toolkit.numeric_value>");
+            println!("anbani-rattle call <operation> <text> [arguments...]");
+            println!("anbani-rattle call-stdin <operation> [arguments...]");
+            println!("anbani-rattle capabilities");
             0
         }
         "capabilities" => {
-            println!("{}", "[\"core.classify\",\"toolkit.numeric_value\"]");
+            println!("{}", "[\"core.classify\",\"core.convert\",\"core.interpret\",\"toolkit.numeric_value\"]");
             0
         }
         "call" | "call-stdin" => {
@@ -38,10 +125,6 @@ fn main() -> u8 {
                 None => { eprintln!("missing operation"); return 2; }
             };
             let text = if command.as_str() == "call-stdin" {
-                if args.next().is_some() {
-                    eprintln!("unexpected argument");
-                    return 2;
-                }
                 let mut bytes = Vec::new();
                 if std::io::stdin().read_to_end(&mut bytes).is_err() {
                     eprintln!("could not read standard input");
@@ -52,24 +135,16 @@ fn main() -> u8 {
                     Err(_) => { eprintln!("input must be valid UTF-8"); return 2; }
                 }
             } else {
-                let text = match args.next() {
+                match args.next() {
                     Some(value) => value,
                     None => { eprintln!("missing text"); return 2; }
-                };
-                if args.next().is_some() {
-                    eprintln!("unexpected argument");
-                    return 2;
                 }
-                text
             };
-            match operation.as_str() {
-                "core.classify" => { println!("\"{}\"", anbani::classify(&text)); 0 }
-                "toolkit.numeric_value" => match anbani::numeric_value(&text) {
-                    Some(value) => { println!("{}", value); 0 }
-                    None => { eprintln!("numeric value overflow"); 2 }
-                },
-                _ => { eprintln!("unsupported operation"); 2 }
+            let mut rest = Vec::new();
+            for argument in args {
+                rest.push(argument);
             }
+            dispatch(operation.as_str(), text.as_str(), &rest)
         }
         _ => { eprintln!("unsupported command"); 2 }
     }

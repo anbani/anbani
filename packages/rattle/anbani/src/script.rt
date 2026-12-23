@@ -17,7 +17,7 @@ fn in_ranges(code: u32, ranges: &[(u32, u32)]) -> bool
 }
 
 #[total]
-fn mask_of(code: u32) -> u8
+pub(crate) fn mask_of(code: u32) -> u8
     ensures { result ≡ specs.mask_of code }
 {
     let mut mask = 0u8;
