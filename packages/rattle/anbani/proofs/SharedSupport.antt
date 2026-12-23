@@ -49,8 +49,8 @@ normalized-scalar mode c valid =
     let kept = cond (preprocessing.letter c || preprocessing.kept_punctuation mode c) c 32 in
     let scalar : IsScalar kept =
         elim (cases-bool (preprocessing.letter c || preprocessing.kept_punctuation mode c)) [
-          | inl yes ↦ grind only (yes, valid)
-          | inr no ↦ inl (grind only no)
+          | inl retained ↦ grind only (retained, valid)
+          | inr discarded ↦ inl (grind only discarded)
         ] in
     elim (cases-bool (eqb mode 1 && (eqb kept 63 || eqb kept 33))) [
       | inl sentence ↦ inl (grind only sentence)

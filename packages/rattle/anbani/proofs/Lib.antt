@@ -1,4 +1,4 @@
-from RattleGenerated.Prelude use ThisTarget, Bool, bit_or, true, false, eqb, ◌&&◌
+from RattleGenerated.Prelude use ThisTarget, Bool, bit_or, cond, true, false, eqb, ◌&&◌
 from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌%◌, ◌*◌, ◌<◌, ◌≤◌
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
@@ -1188,9 +1188,9 @@ statistics-count_normalized-loop-c-preserved known =
     let scalars = same ∙ ap (λ xs. c ∷ xs) (sym remaining) in
     let counted : statistics.count_from known.if-is_counted.entries (characters_of after) ≡
         statistics.count_from entries (c ∷ characters_of after) =
-        elim known.if-is_counted.branch [ inl yes ↦ grind | inr no ↦ grind ] in
+        elim known.if-is_counted.branch [ inl counted ↦ grind | inr skipped ↦ grind ] in
     let accumulated : statistics.sum known.if-is_counted.entries ≤ known.length.result =
-        elim known.if-is_counted.branch [ inl yes ↦ grind (sum-add c entries) | inr no ↦ omega (known.loop-c.invariant.2, known.length.is) ] in
+        elim known.if-is_counted.branch [ inl counted ↦ grind (sum-add c entries) | inr skipped ↦ omega (known.loop-c.invariant.2, known.length.is) ] in
     let size = ap length scalars in
     (utf8_after c after first valid,
      omega (size, known.length.is, known.loop-c.invariant.1), accumulated,
@@ -1235,7 +1235,7 @@ statistics-friedman_ratio-loop-pair-preserved known =
     let existing_sum = ap statistics.sum shape ∙ ap (λ n. n + statistics.sum after) (sym known.count.is) in
     let existing_pairs = ap statistics.pairs shape ∙ ap (λ n. n * (n - 1) + statistics.pairs after) (sym known.count.is) in
     let numerator : known.if-count-gt0.numerator ≡ known.loop-pair.numerator + count * (count - 1) =
-        elim known.if-count-gt0.branch [ inl yes ↦ grind | inr zero_count ↦ grind ] in
+        elim known.if-count-gt0.branch [ inl positive ↦ grind | inr zero_count ↦ grind ] in
     (omega (existing_sum, known.total.is, known.loop-pair.invariant.0),
      omega (existing_pairs, numerator, known.loop-pair.invariant.1))
 
@@ -1285,7 +1285,7 @@ pub nlp-contractions-lookup-returns : needs.nlp-contractions-lookup-returns-goal
 nlp-contractions-lookup-returns known =
     let raw = known.args.keys.now in
     let model = map string-row raw in
-    let empty : drop known.loop-index.index model ≡ [] = grind (length-map string-row raw, length-drop known.loop-index.index model) in
+    let empty : drop known.loop-index.index model ≡ [] = grind (length-map raw string-row, length-drop known.loop-index.index model) in
     grind empty
 
 pub nlp-contractions-last_scalar-returns : needs.nlp-contractions-last_scalar-returns-goal
@@ -1356,7 +1356,7 @@ pub nlp-contractions-match_in-returns : needs.nlp-contractions-match_in-returns-
 nlp-contractions-match_in-returns known =
     let raw = known.args.keys.now in
     let model = map string-row raw in
-    let empty : drop known.loop-index.index model ≡ [] = grind (length-map string-row raw, length-drop known.loop-index.index model) in
+    let empty : drop known.loop-index.index model ≡ [] = grind (length-map raw string-row, length-drop known.loop-index.index model) in
     grind empty
 
 pub nlp-contractions-replace_all-returns : needs.nlp-contractions-replace_all-returns-goal
@@ -1491,3 +1491,67 @@ nlp-preprocessing-nested-returns known chars encoded =
 
 pub nlp-georgianisation-word_end-returns-clause-bounds : needs.nlp-georgianisation-word_end-returns-clause-bounds-goal
 nlp-georgianisation-word_end-returns-clause-bounds known = known.loop-index.invariant
+
+pub nlp-contractions-replace_all-loop-_step-preserved : needs.nlp-contractions-replace_all-loop-_step-preserved-goal
+nlp-contractions-replace_all-loop-_step-preserved known =
+    let original = known.args.text.now in
+    let keys = map string-row known.args.keys.now in
+    let step = known.loop-_step._step in
+    let output = known.loop-_step.output in
+    let before = known.loop-_step.rest.now in
+    let previous = known.loop-_step.previous in
+    let hit = known.in-Some-match_in.field-0 in
+    let replacement = hit.0.now in
+    let suffix = hit.1.now in
+    let last = hit.2 in
+    let fuel = length original - (step + 1) in
+    let count : length original - step ≡ suc fuel = omega in
+    let whole : before ≡ byte_at before 0 ∷ drop 1 before = grind in
+    let match_result : contractions.match_in before keys ≡ some (replacement, suffix, last) = grind in
+    let eligible : contractions.mkhedruli previous ≡ false = grind in
+    let emitted : contractions.replace_from (suc fuel) previous before keys ≡
+        replacement ++ contractions.replace_from fuel last suffix keys = grind only (whole, match_result, eligible) in
+    let tail = contractions.replace_from fuel last suffix keys in
+    let pushed = ap (λ made. made ++ tail) known.push_str.ensures.value in
+    let sequence = pushed ∙ append_assoc output replacement tail ∙
+        ap (λ rem. output ++ rem) (sym emitted) ∙
+        sym (ap (λ n. output ++ contractions.replace_from n previous before keys) count) ∙ known.loop-_step.invariant.1 in
+    let advance : (step + 1) % address_space known.target ≡ step + 1 =
+        mod-eq_of_lt (omega only (known.loop-_step-test.is, known.len.range)) in
+    let moved = ap (λ n. known.borrow-push_str.new ++ contractions.replace_from (length original - n) last suffix keys) advance in
+    let shorter : length suffix < length before = grind in
+    (omega (known.loop-_step.invariant.0, shorter, advance), moved ∙ sequence)
+
+pub nlp-contractions-replace_all-loop-_step-preserved-2 : needs.nlp-contractions-replace_all-loop-_step-preserved-2-goal
+nlp-contractions-replace_all-loop-_step-preserved-2 known =
+    let original = known.args.text.now in
+    let keys = map string-row known.args.keys.now in
+    let step = known.loop-_step._step in
+    let output = known.loop-_step.output in
+    let before = known.loop-_step.rest.now in
+    let previous = known.loop-_step.previous in
+    let c = known.in-Some.field-0 in
+    let after = known.borrow-next.new in
+    let suffix = known.as_str-rest.result.now in
+    let fuel = length original - (step + 1) in
+    let count : length original - step ≡ suc fuel = omega in
+    let first : IsFirst before c after = grind in
+    let read = ap first_character first.1 ∙ first-read c after first.0 in
+    let cut : drop (length (encode c)) before ≡ suffix =
+        ap (drop (length (encode c))) first.1 ∙ drop_left (encode c) after ∙ sym known.as_str-rest.ensures.value in
+    let whole : before ≡ byte_at before 0 ∷ drop 1 before = grind in
+    let no_match : cond (contractions.mkhedruli previous) none (contractions.match_in before keys) ≡ none =
+        elim known.if-not-is_mkhedruli.branch [ inl absent ↦ grind | inr adjacent ↦ grind ] in
+    let emitted : contractions.replace_from (suc fuel) previous before keys ≡
+        encode c ++ contractions.replace_from fuel c suffix keys = grind only (whole, no_match, read, cut) in
+    let tail = contractions.replace_from fuel c suffix keys in
+    let pushed = ap (λ made. made ++ tail) known.push.ensures.value in
+    let sequence = pushed ∙ append_assoc output (encode c) tail ∙
+        ap (λ rem. output ++ rem) (sym emitted) ∙
+        sym (ap (λ n. output ++ contractions.replace_from n previous before keys) count) ∙ known.loop-_step.invariant.1 in
+    let advance : (step + 1) % address_space known.target ≡ step + 1 =
+        mod-eq_of_lt (omega only (known.loop-_step-test.is, known.len.range)) in
+    let moved = ap (λ n. known.borrow-push.new ++ contractions.replace_from (length original - n) c suffix keys) advance in
+    let sizes = ap length first.1 ∙ length-append (encode c) after in
+    let shorter : length suffix < length before = omega (sizes, encode_length c, ap length known.as_str-rest.ensures.value) in
+    (omega (known.loop-_step.invariant.0, shorter, advance), moved ∙ sequence)

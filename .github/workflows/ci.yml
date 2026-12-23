@@ -386,6 +386,23 @@ jobs:
             ${{ runner.temp }}/rattle-upstream-cache.tar.zst
             ${{ runner.temp }}/rattle-upstream-cache.sha256
           key: ${{ steps.rattle-dependencies.outputs.cache-primary-key }}
+      - name: Trial the library proof before checking the complete package
+        id: rattle-trial
+        working-directory: packages/rattle
+        timeout-minutes: 15
+        run: |
+          mkdir -p "$RUNNER_TEMP/rattle-diagnostics"
+          cache_args=()
+          if [[ -d "$RUNNER_TEMP/rattle-upstream-cache" ]]; then
+            cache_args=(--disk_cache="$RUNNER_TEMP/rattle-upstream-cache")
+          fi
+          log="$RUNNER_TEMP/rattle-diagnostics/anbani.dev.log"
+          result=0
+          timeout --signal=TERM --kill-after=15s 12m bazel run --define checked=off --jobs=1 "${cache_args[@]}" //anbani:anbani.dev > "$log" 2>&1 || result=$?
+          if (( result != 0 )); then
+            grep -E '^error|^    goal' "$log" | head -80 || true
+            exit "$result"
+          fi
       - run: |
           python packages/py/tools/rattle-build.py check --metrics "$RUNNER_TEMP/rattle-build-metrics.json" \
             --out "$RUNNER_TEMP/rattle-rehearsal" --evidence "$RUNNER_TEMP/rattle-rehearsal-consumer.json"
@@ -411,7 +428,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       - name: Preserve unresolved proof goals for development
-        if: failure() && steps.compiler.outcome == 'success'
+        if: failure() && steps.compiler.outcome == 'success' && steps.rattle-trial.outcome != 'failure'
         working-directory: packages/rattle
         timeout-minutes: 30
         run: |
@@ -424,7 +441,7 @@ jobs:
             name=${target##*:}
             log="$RUNNER_TEMP/rattle-diagnostics/$name.log"
             result=0
-            timeout --signal=TERM --kill-after=15s 8m bazel run --define checked=off "${cache_args[@]}" "$target" > "$log" 2>&1 || result=$?
+            timeout --signal=TERM --kill-after=15s 8m bazel run --define checked=off --jobs=1 "${cache_args[@]}" "$target" > "$log" 2>&1 || result=$?
             echo "$target exited with status $result"
             grep -E '^error|^    goal' "$log" | head -80 || true
           done
