@@ -1,0 +1,150 @@
+//! Georgian word, sentence and paragraph tokenization and cleanup.
+
+ghost { use Rattle.anbani.specs.Preprocessing as preprocessing };
+ghost { from Rattle.core.specs.Text.Utf8 use Encodes };
+
+#[total]
+fn is_token_letter(c: char) -> bool
+    ensures { result ≡ preprocessing.letter c }
+{
+    let n = c as u32;
+    (4256 <= n && n <= 4351) || (11520 <= n && n <= 11557) || (7312 <= n && n <= 7359)
+}
+
+/// Exact Unicode lowercasing of the Georgian blocks retained by the tokenizer.
+#[total]
+fn lower(c: char) -> char
+    ensures { result ≡ preprocessing.lower c }
+{
+    let n = c as u32;
+    let code = if (7312 <= n && n <= 7354) || (7357 <= n && n <= 7359) {
+        n - 3008
+    } else if (4256 <= n && n <= 4293) || n == 4295 || n == 4301 {
+        n + 7264
+    } else {
+        n
+    };
+    char::from_u32(code).unwrap_or(c)
+}
+
+#[total]
+fn kept_punctuation(c: char, mode: u8) -> bool
+    ensures { result ≡ preprocessing.kept_punctuation mode c }
+{
+    match mode {
+        0 => false,
+        2 => c == '\n',
+        _ => c == '.' || c == '?' || c == '!' || (mode == 3 && c == ','),
+    }
+}
+
+#[total]
+fn normalized_char(c: char, mode: u8) -> char
+    ensures { result ≡ preprocessing.normalized_char mode c }
+{
+    let kept = if is_token_letter(c) || kept_punctuation(c, mode) { c } else { ' ' };
+    if mode == 1 && (kept == '?' || kept == '!') { '.' } else { lower(kept) }
+}
+
+#[total]
+fn normalise(text: &str, mode: u8, collapse: bool) -> String
+    ensures {
+        (chars : List ℕ) → Encodes chars text.now →
+          Encodes (preprocessing.normalise mode collapse chars) result
+    }
+{
+    let mut output = String::new();
+    let mut in_space = false;
+    for character in text.chars() {
+        let kept = normalized_char(character, mode);
+        let now_space = kept == ' ';
+        if !collapse || !in_space || !now_space {
+            output.push(kept);
+        }
+        in_space = now_space;
+    }
+    output
+}
+
+#[total]
+fn split_nonempty(text: &str, delimiter: char) -> Vec<String>
+    ensures {
+        (chars : List ℕ) → Encodes chars text.now →
+          result ≡ preprocessing.split delimiter chars
+    }
+{
+    let mut result = Vec::new();
+    let mut current = String::new();
+    for character in text.chars() {
+        if character == delimiter {
+            if !current.is_empty() {
+                result.push(current);
+                current = String::new();
+            }
+        } else {
+            current.push(character);
+        }
+    }
+    if !current.is_empty() {
+        result.push(current);
+    }
+    result
+}
+
+#[total]
+fn nested(text: &str, delimiter: char) -> Vec<Vec<String>>
+    ensures {
+        (chars : List ℕ) → Encodes chars text.now →
+          result ≡ preprocessing.nested (preprocessing.split delimiter chars)
+    }
+{
+    let mut result = Vec::new();
+    for part in split_nonempty(text, delimiter) {
+        result.push(split_nonempty(part.as_str(), ' '));
+    }
+    result
+}
+
+#[total]
+pub fn word_tokenize(text: &str) -> Vec<String>
+    ensures { (chars : List ℕ) → Encodes chars text.now → result ≡ preprocessing.word_tokenize chars }
+{
+    let normalized = normalise(text, 0, true);
+    split_nonempty(normalized.as_str(), ' ')
+}
+
+#[total]
+pub fn sentence_tokenize(text: &str) -> Vec<Vec<String>>
+    ensures { (chars : List ℕ) → Encodes chars text.now → result ≡ preprocessing.sentence_tokenize chars }
+{
+    let normalized = normalise(text, 1, true);
+    nested(normalized.as_str(), '.')
+}
+
+#[total]
+pub fn paragraph_tokenize(text: &str) -> Vec<Vec<String>>
+    ensures { (chars : List ℕ) → Encodes chars text.now → result ≡ preprocessing.paragraph_tokenize chars }
+{
+    let normalized = normalise(text, 2, false);
+    nested(normalized.as_str(), '\n')
+}
+
+#[total]
+pub fn cleanup(text: &str) -> String
+    ensures { (chars : List ℕ) → Encodes chars text.now → result ≡ preprocessing.cleanup chars }
+{
+    normalise(text, 3, true)
+}
+
+#[test]
+fn shared_tokenization_examples() {
+    let words = word_tokenize("ᲒᲐᲛᲐᲠᲯᲝᲑᲐ, მსოფლიო!");
+    assert_eq!(words.len(), 2);
+    assert_eq!(words[0].as_str(), "გამარჯობა");
+    assert_eq!(words[1].as_str(), "მსოფლიო");
+    let sentences = sentence_tokenize("ა ბ! გ დ?");
+    assert_eq!(sentences.len(), 2);
+    assert_eq!(sentences[1][0].as_str(), "გ");
+    assert_eq!(paragraph_tokenize("გ ა\nბ გ").len(), 2);
+    assert_eq!(cleanup("გ,  ა!").as_str(), "გ, ა!");
+}

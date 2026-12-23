@@ -1,0 +1,58 @@
+-- Longest-first, single-pass replacement with a Mkhedruli boundary test.
+from Prim.Native.Nat use zero, suc
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, leb, length, not, take, ℕ,
+    ◌&&◌, ◌++◌, ◌-◌, ◌∷◌
+from native.List use get_or
+from Rattle.core.specs.Text.Utf8 use encode
+from Rattle.core.specs.Text.Characters use characters_of, first_character
+from Rattle.anbani.specs.ContractionsData use cmap, emap, expand_keys, contract_keys
+from Rattle.core.specs.Traits.Cmp use text_eq
+
+abbrev pub mkhedruli : ℕ → Bool
+mkhedruli c = leb 4304 c && leb c 4351
+
+abbrev pub lookup : List ℕ → List (List ℕ × List ℕ) → List ℕ
+lookup word [] = word
+lookup word (entry ∷ rest) =
+    cond (text_eq entry.0 word) entry.1 (lookup word rest)
+
+abbrev pub expand : List ℕ → List ℕ
+expand word = lookup word cmap
+
+abbrev pub contract : List ℕ → List ℕ
+contract word = lookup word emap
+
+abbrev pub first_scalar : List ℕ → ℕ
+first_scalar [] = 0
+first_scalar (a ∷ rest) = first_character (a ∷ rest)
+
+abbrev pub last_scalar : List ℕ → ℕ
+last_scalar bytes = let cs = characters_of bytes in get_or cs (length cs - 1) 0
+
+abbrev pub match_in : List ℕ → List (List ℕ × List ℕ) → Option (List ℕ × List ℕ × ℕ)
+match_in _ [] = None
+match_in text (entry ∷ rest) =
+    let width = length entry.0 in
+    let suffix = drop width text in
+    cond (not (eqb width 0) && text_eq (take width text) entry.0 && not (mkhedruli (first_scalar suffix)))
+      (Some (entry.1, suffix, last_scalar entry.0)) (match_in text rest)
+
+abbrev pub replace_from : ℕ → ℕ → List ℕ → List (List ℕ × List ℕ) → List ℕ
+replace_from zero _ _ _ = []
+replace_from (suc _) _ [] _ = []
+replace_from (suc fuel) prev (b ∷ rest) keys =
+    let text = b ∷ rest in
+    elim (cond (mkhedruli prev) None (match_in text keys)) [
+      Some entry ↦ entry.0 ++ replace_from fuel entry.2 entry.1 keys
+      | None ↦ let c = first_character text in encode c ++ replace_from fuel c (drop (length (encode c)) text) keys
+    ]
+
+abbrev pub replace : List ℕ → List (List ℕ × List ℕ) → List ℕ
+replace text keys = replace_from (length text) 0 text keys
+
+abbrev pub expand_text : List ℕ → List ℕ
+expand_text text = replace text expand_keys
+
+abbrev pub contract_text : List ℕ → List ℕ
+contract_text text = replace text contract_keys

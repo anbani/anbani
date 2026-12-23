@@ -3,9 +3,22 @@
   "status": "preview",
   "platform": "x86_64-v3-linux",
   "operations": [
-    "core.classify",
     "core.convert",
     "core.interpret",
+    "core.classify",
+    "nlp.expand",
+    "nlp.contract",
+    "nlp.expand_text",
+    "nlp.contract_text",
+    "nlp.georgianise",
+    "nlp.latinise",
+    "nlp.word_tokenize",
+    "nlp.sentence_tokenize",
+    "nlp.paragraph_tokenize",
+    "nlp.cleanup",
+    "toolkit.count",
+    "toolkit.frequency",
+    "toolkit.friedman",
     "toolkit.numeric_value",
     "morse.encode",
     "morse.decode"
@@ -15,6 +28,8 @@
     "Numeric values are the checked sum of canonical Georgian letter values.",
     "Positional conversion uses canonical first-occurrence indices, preserves unmatched scalars and follows the sentence, verse, abbreviation and apostrophe capitalization rules.",
     "Kartvelian Morse encoding and decoding follow the canonical code table, reserved token rules, Unicode escapes and Laz Latin longest-match profile.",
+    "Contraction and expansion follow the canonical maps and longest-first boundary rules; tokenization and cleanup follow the explicit Georgian character, punctuation and casing rules.",
+    "Character counts over normalized text follow the default character class; the Friedman numerator and denominator are exact integer ratios of the resulting counts.",
     "Mkhedruli Morse round-trip preserves every valid UTF-8 string, including Unicode escape tokens."
   ]
 }

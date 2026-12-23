@@ -21,7 +21,7 @@ impl Default for Options {
 }
 
 #[total]
-fn characters(text: &str) -> Vec<char>
+pub(crate) fn characters(text: &str) -> Vec<char>
     ensures { result ≡ characters_of text.now }
 {
     let mut result = Vec::new();
@@ -48,7 +48,7 @@ fn is_sentence_letter(c: char) -> bool
 }
 
 #[total]
-fn is_space(c: char) -> bool
+pub(crate) fn is_space(c: char) -> bool
     ensures { result ≡ bicameral.whitespace c }
 {
     let code = c as u32;

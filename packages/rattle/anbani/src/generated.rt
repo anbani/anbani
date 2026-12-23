@@ -3,3 +3,5 @@ pub mod alphabet;
 pub mod abbreviations;
 pub mod names;
 pub mod morse;
+pub mod contractions;
+pub mod ngrams;

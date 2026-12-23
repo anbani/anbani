@@ -1,0 +1,38 @@
+-- Counts and exact integer ratios over an uppercased Unicode scalar sequence.
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, eqb, leb, ltb, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌*◌, ◌||◌, ◌∷◌
+
+abbrev pub allowed : ℕ → Bool
+allowed c =
+    (leb 65 c && leb c 90) || (leb 97 c && leb c 122) ||
+    (leb 1040 c && leb c 1103) || (leb 4256 c && leb c 4288) ||
+    (leb 4304 c && leb c 4336) || (leb 7312 c && leb c 7344) ||
+    (leb 11520 c && leb c 11552)
+
+abbrev pub add_count : ℕ → List (ℕ × ℕ) → List (ℕ × ℕ)
+add_count c [] = [ (c, 1) ]
+add_count c (entry ∷ rest) =
+    cond (eqb entry.0 c) ((c, entry.1 + 1) ∷ rest)
+      (cond (ltb c entry.0) ((c, 1) ∷ entry ∷ rest)
+        (entry ∷ add_count c rest))
+
+abbrev pub count_from : List (ℕ × ℕ) → List ℕ → List (ℕ × ℕ)
+count_from entries [] = entries
+count_from entries (c ∷ rest) =
+    count_from (cond (allowed c) (add_count c entries) entries) rest
+
+abbrev pub count : List ℕ → List (ℕ × ℕ)
+count chars = count_from [] chars
+
+abbrev pub sum : List (ℕ × ℕ) → ℕ
+sum [] = 0
+sum (entry ∷ rest) = entry.1 + sum rest
+
+abbrev pub pairs : List (ℕ × ℕ) → ℕ
+pairs [] = 0
+pairs (entry ∷ rest) = entry.1 * (entry.1 - 1) + pairs rest
+
+abbrev pub ratio : List (ℕ × ℕ) → ℕ × ℕ
+ratio entries =
+    let total = sum entries in
+    cond (ltb total 2) (0, 1) (pairs entries, total * (total - 1))

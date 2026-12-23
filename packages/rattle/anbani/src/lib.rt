@@ -6,6 +6,8 @@ mod bicameral;
 pub mod convert;
 pub mod morse;
 pub mod numerals;
+pub mod nlp;
+pub mod statistics;
 pub mod script;
 
 pub const VERSION: &str = "4.0.0-alpha.1";

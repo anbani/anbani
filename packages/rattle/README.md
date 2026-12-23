@@ -30,7 +30,15 @@ local_path_override(module_name = "rattle", path = "/path/to/rattle/rattle")
 
 The package's `tools/checkout-upstream.sh`, `tools/restore-compiler.sh`, and `tools/install-bazelisk.sh` scripts fetch and verify the pinned compiler and Bazelisk on Linux. The root module in the Anbani checkout expects the upstream repository at `.rattle-upstream/` in the repository root.
 
-The preview API includes `anbani::classify(&str) -> &'static str`, `anbani::numeric_value(&str) -> Option<u64>`, `anbani::convert`, `anbani::convert_with` and `anbani::interpret`. Numeric overflow returns `None`; conversion returns a typed domain error for unsupported names or undetectable input. The conversion scope includes positional alphabets, the four Georgian bicameral styles and Kartvelian Morse. `anbani::convert::Options` controls sentence, verse and apostrophe capitalization.
+The typed library surface includes script classification, additive numeric values, conversion and interpretation, the Kartvelian Morse codec, NLP contraction/expansion, transliteration, tokenization and cleanup, and character statistics. See the capability manifest for the operations of the particular release.
+
+- `anbani::classify(&str) -> &'static str`, `anbani::numeric_value(&str) -> Option<u64>`
+- `anbani::convert(text, source, target)`, `anbani::convert_with(text, source, target, Options)`, `anbani::interpret(text, target)`
+- `anbani::morse::{encode, decode, Profile}` (Mkhedruli and Laz Latin)
+- `anbani::nlp::{expand, contract, expand_text, contract_text, georgianise, latinise, word_tokenize, sentence_tokenize, paragraph_tokenize, cleanup}`
+- `anbani::statistics::{count_normalized, count, frequency, friedman_ratio, friedman}`
+
+Numeric overflow is represented by `None`; conversion and Morse domain failures have typed errors. Conversion covers the positional and bicameral scripts, with sentence, verse and apostrophe capitalization controls. The normalized count table and Friedman ratio expose exact integer results alongside floating-point statistics.
 
 ## Native CLI
 
@@ -42,10 +50,12 @@ anbani-rattle call toolkit.numeric_value 'ჩქ'
 anbani-rattle call core.convert 'ანბანი' mkhedruli mtavruli
 anbani-rattle call core.interpret 'anbani' mkhedruli
 anbani-rattle call morse.encode 'ანბანი' mkhedruli
+anbani-rattle call nlp.word_tokenize 'გამარჯობა, მსოფლიო!'
+anbani-rattle call toolkit.frequency 'აბ ბ'
 printf '%s' 'ანბანი' | anbani-rattle call-stdin core.classify
 ```
 
-The `call` commands produce one JSON result and exit with status 2 on a domain error. The executable accepts valid UTF-8 arguments. The available operations are listed in `support.json`.
+The `call` commands produce one JSON result (including structured arrays and objects) and exit with status 2 on a domain error. `call-stdin` accepts all valid UTF-8 text, including embedded NULs and newlines. Conversion accepts `--verse` and `--no-verse` plus the sentence/apostrophe capitalization controls. Morse accepts an optional `mkhedruli` or `laz_latin` profile, and georgianisation accepts `fast`, `balanced` or `accurate`. The available operations are listed in `support.json`.
 
 ## Build and verification
 

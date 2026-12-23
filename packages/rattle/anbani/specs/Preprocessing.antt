@@ -1,0 +1,69 @@
+-- Georgian tokenization and cleanup. Unicode case changes are explicit for
+-- the kept Georgian blocks; punctuation and unassigned scalars are retained.
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, eqb, false, leb, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌||◌, ◌∷◌
+from Rattle.core.specs.Text.Utf8 use encode, encode_all
+from Rattle.core.specs.Text.Characters use characters_of
+
+abbrev pub letter : ℕ → Bool
+letter c = (leb 4256 c && leb c 4351) ||
+    (leb 11520 c && leb c 11557) || (leb 7312 c && leb c 7359)
+
+abbrev pub lower : ℕ → ℕ
+lower c =
+    cond ((leb 7312 c && leb c 7354) || (leb 7357 c && leb c 7359)) (c - 3008)
+    (cond ((leb 4256 c && leb c 4293) || eqb c 4295 || eqb c 4301) (c + 7264) c)
+
+-- 0 word, 1 sentence, 2 paragraph, 3 cleanup.
+abbrev pub kept_punctuation : ℕ → ℕ → Bool
+kept_punctuation mode c =
+    cond (eqb mode 0) false
+      (cond (eqb mode 2) (eqb c 10)
+        (eqb c 46 || eqb c 63 || eqb c 33 || (eqb mode 3 && eqb c 44)))
+
+abbrev pub normalized_char : ℕ → ℕ → ℕ
+normalized_char mode c =
+    let kept = cond (letter c || kept_punctuation mode c) c 32 in
+    cond (eqb mode 1 && (eqb kept 63 || eqb kept 33)) 46 (lower kept)
+
+abbrev pub normalise_from : ℕ → Bool → Bool → List ℕ → List ℕ
+normalise_from _ _ _ [] = []
+normalise_from mode collapse space (c ∷ rest) =
+    let normalized = normalized_char mode c in
+    let now_space = eqb normalized 32 in
+    cond (collapse && space && now_space)
+      (normalise_from mode collapse now_space rest)
+      (normalized ∷ normalise_from mode collapse now_space rest)
+
+abbrev pub normalise : ℕ → Bool → List ℕ → List ℕ
+normalise mode collapse input = normalise_from mode collapse false input
+
+abbrev pub add_piece : List ℕ → List (List ℕ) → List (List ℕ)
+add_piece [] tail = tail
+add_piece piece tail = piece ∷ tail
+
+abbrev pub split_from : ℕ → List ℕ → List ℕ → List (List ℕ)
+split_from _ current [] = add_piece current []
+split_from delim current (c ∷ rest) =
+    cond (eqb c delim)
+      (add_piece current (split_from delim [] rest))
+      (split_from delim (current ++ encode c) rest)
+
+abbrev pub split : ℕ → List ℕ → List (List ℕ)
+split delimiter text = split_from delimiter [] text
+
+abbrev pub nested : List (List ℕ) → List (List (List ℕ))
+nested [] = []
+nested (part ∷ rest) = split 32 (characters_of part) ∷ nested rest
+
+abbrev pub word_tokenize : List ℕ → List (List ℕ)
+word_tokenize text = split 32 (normalise 0 true text)
+
+abbrev pub sentence_tokenize : List ℕ → List (List (List ℕ))
+sentence_tokenize text = nested (split 46 (normalise 1 true text))
+
+abbrev pub paragraph_tokenize : List ℕ → List (List (List ℕ))
+paragraph_tokenize text = nested (split 10 (normalise 2 false text))
+
+abbrev pub cleanup : List ℕ → List ℕ
+cleanup text = encode_all (normalise 3 true text)

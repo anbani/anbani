@@ -74,6 +74,31 @@ class RattleDataTests(unittest.TestCase):
         triples = tuple(re.findall(r'\("([^"]+)", "([^"]+)", "([^"]+)"\)', bicameral))
         self.assertEqual(triples, rattle.BICAMERAL)
 
+    def test_transliteration_rules_match_rust_source(self):
+        rust = (REPO_ROOT / "packages/rs/crates/anbani-core/src/nlp/georgianisation.rs").read_text()
+        native = (REPO_ROOT / "packages/rattle/anbani/src/nlp/georgianisation.rt").read_text()
+        def rules(source):
+            return source[source.index("pub const DIPHTHONGS"):source.index("/// How much context")].strip()
+        self.assertEqual(rules(native), rules(rust))
+
+    def test_shared_map_and_ngram_generation_preserves_existing_outputs(self):
+        from generators import tables
+        for path, expected in tables.render(REPO_ROOT).items():
+            self.assertEqual((REPO_ROOT / path).read_bytes(), expected, str(path))
+        generated = rattle.render(REPO_ROOT)
+        for source, name in zip(rattle.NGRAM_SOURCES, ("balanced", "accurate")):
+            rows = tables._rows((REPO_ROOT / source).read_bytes(), str(source), {"MASKED", "NGRAM", "REDUNDANT"})
+            pairs = tables.ambigram_pairs(rows)
+            actual = []
+            from generators.tables import rs_str
+            files = sorted(path for path in generated if path.name.startswith(name + "_"))
+            for path in files:
+                data = generated[path]
+                self.assertLess(len(data), 500_000)
+                actual.extend(line.strip() for line in data.decode("utf-8").splitlines() if line.startswith("    ("))
+            expected = [f"({rs_str(masked)}, {rs_str(ngram)})," for masked, ngram in pairs]
+            self.assertEqual(actual, expected)
+
     def test_rattle_generated_bytes_are_current(self):
         for path, expected in rattle.render(REPO_ROOT).items():
             self.assertEqual((REPO_ROOT / path).read_bytes(), expected)
@@ -93,11 +118,11 @@ class RattleConformanceTests(unittest.TestCase):
         self.fixtures = load_fixtures(["golden.json"])
         self.support = json.loads((REPO_ROOT / "packages/rattle/support.json").read_text())
 
-    def test_declared_operations_select_morse_preview(self):
+    def test_declared_operations_select_complete_shared_vectors(self):
         selected = select_fixtures(self.support, self.fixtures)
         vectors = [v for _, data in selected for v in data["vectors"]]
         self.assertEqual({v["id"] for v in vectors}, set(self.support["operations"]))
-        self.assertEqual(len(vectors), 102)
+        self.assertEqual(len(vectors), 124)
 
     def test_alphabet_preview_selects_72_non_morse_vectors(self):
         support = {**self.support, "status": "preview", "conversion_scope": "non-morse",
@@ -111,8 +136,11 @@ class RattleConformanceTests(unittest.TestCase):
             select_fixtures({**support, "operations": [*support["operations"], "morse.encode"]}, self.fixtures)
 
     def test_stable_status_requires_complete_shared_suite(self):
+        incomplete = {**self.support, "status": "stable", "operations": self.support["operations"][:-1]}
         with self.assertRaisesRegex(ValueError, "missing operations"):
-            select_fixtures({**self.support, "status": "stable"}, self.fixtures)
+            select_fixtures(incomplete, self.fixtures)
+        stable = select_fixtures({**self.support, "status": "stable"}, self.fixtures)
+        self.assertEqual(sum(len(data["vectors"]) for _, data in stable), 124)
 
     def test_conversion_options_and_capabilities_match_the_native_cli(self):
         self.assertEqual(command_arguments("core.convert", ["ა", "mkhedruli", "shanidziseuli", {"verse": True, "sentence_caps": False}]),

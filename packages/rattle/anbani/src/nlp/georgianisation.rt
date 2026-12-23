@@ -1,0 +1,349 @@
+//! Latin–Georgian transliteration with the canonical balanced and accurate n-gram tables.
+use crate::generated::ngrams::{BALANCED, ACCURATE};
+use crate::bicameral::{characters, is_space};
+
+pub const DIPHTHONGS: [(&str, &str); 12] = [
+    ("tsch", "ჭ"),
+    ("tch", "ჭ"),
+    ("ch", "ჩ"),
+    ("sh", "შ"),
+    ("dz", "ძ"),
+    ("kh", "ხ"),
+    ("th", "თ"),
+    ("zh", "ჟ"),
+    ("jh", "ჟ"),
+    ("ph", "ფ"),
+    ("gh", "ღ"),
+    ("ts", "ც"),
+];
+
+/// Latin letters with two readings; the balanced / accurate modes leave them to the n-gram table.
+pub const COMMON_ERRORS: [(char, [char; 2]); 5] =
+    [('t', ['ტ', 'თ']), ('p', ['ფ', 'პ']), ('c', ['ც', 'წ']), ('k', ['ქ', 'კ']), ('j', ['ჯ', 'ჟ'])];
+
+/// The qwerty-style letter map, in replacement order.
+pub const LETTERS: [(char, char); 52] = [
+    ('a', 'ა'),
+    ('A', 'ა'),
+    ('b', 'ბ'),
+    ('B', 'ბ'),
+    ('c', 'ც'),
+    ('C', 'ჩ'),
+    ('d', 'დ'),
+    ('D', 'დ'),
+    ('e', 'ე'),
+    ('E', 'ე'),
+    ('f', 'ფ'),
+    ('F', 'ფ'),
+    ('g', 'გ'),
+    ('G', 'გ'),
+    ('h', 'ჰ'),
+    ('H', 'ჰ'),
+    ('i', 'ი'),
+    ('I', 'ი'),
+    ('j', 'ჯ'),
+    ('J', 'ჯ'),
+    ('k', 'კ'),
+    ('K', 'კ'),
+    ('l', 'ლ'),
+    ('L', 'ლ'),
+    ('m', 'მ'),
+    ('M', 'მ'),
+    ('n', 'ნ'),
+    ('N', 'ნ'),
+    ('o', 'ო'),
+    ('O', 'ო'),
+    ('p', 'პ'),
+    ('P', 'პ'),
+    ('q', 'ქ'),
+    ('Q', 'ქ'),
+    ('r', 'რ'),
+    ('R', 'ღ'),
+    ('s', 'ს'),
+    ('S', 'შ'),
+    ('t', 'ტ'),
+    ('T', 'თ'),
+    ('u', 'უ'),
+    ('U', 'უ'),
+    ('v', 'ვ'),
+    ('V', 'ვ'),
+    ('w', 'წ'),
+    ('W', 'ჭ'),
+    ('x', 'ხ'),
+    ('X', 'ხ'),
+    ('y', 'ყ'),
+    ('Y', 'ყ'),
+    ('z', 'ზ'),
+    ('Z', 'ძ'),
+];
+
+/// How much context is used for the ambiguous letters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Fast,
+    Balanced,
+    Accurate,
+}
+
+impl Default for Mode {
+    fn default() -> Self {
+        Self::Balanced
+    }
+}
+
+impl Mode {
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "fast" => Some(Self::Fast),
+            "balanced" => Some(Self::Balanced),
+            "accurate" => Some(Self::Accurate),
+            _ => None,
+        }
+    }
+}
+
+#[total]
+fn is_word(c: char) -> bool {
+    c == '_' || c.is_alphanumeric()
+}
+
+#[total]
+fn flush_sentence(piece: &mut String, output: &mut String) {
+    match piece.as_str().split_once(' ') {
+        Some((first, rest)) => {
+            output.push_str(first.to_lowercase().as_str());
+            output.push(' ');
+            output.push_str(rest);
+        }
+        None => output.push_str(piece.as_str().to_lowercase().as_str()),
+    }
+    piece.clear();
+}
+
+#[total]
+fn decapitalise(text: &str) -> String {
+    let mut output = String::new();
+    let mut piece = String::new();
+    let mut after_punctuation = false;
+    for c in text.chars() {
+        if c == '.' || c == '!' || c == '?' {
+            flush_sentence(&mut piece, &mut output);
+            output.push(c);
+            after_punctuation = true;
+        } else if after_punctuation && is_space(c) {
+            output.push(c);
+        } else {
+            after_punctuation = false;
+            piece.push(c);
+        }
+    }
+    flush_sentence(&mut piece, &mut output);
+    output
+}
+
+#[total]
+fn word_end(cs: &[char], start: usize) -> usize
+    ensures bounds { start ≤ result × (start ≤ length cs.now → result ≤ length cs.now) }
+{
+    let mut end = start;
+    for index in start..cs.len() {
+        if !is_word(cs[index]) { break; }
+        end = index + 1;
+    }
+    end
+}
+
+#[total]
+fn hyphenated_end(cs: &[char], start: usize) -> usize
+    ensures bounds { start ≤ result × (start ≤ length cs.now → result ≤ length cs.now) }
+{
+    let end = word_end(cs, start);
+    if end < cs.len() && end + 1 < cs.len() && cs[end] == '-' && is_word(cs[end + 1]) {
+        word_end(cs, end + 1)
+    } else {
+        end
+    }
+}
+
+#[total]
+fn append_chars(output: &mut String, cs: &[char], start: usize, end: usize)
+    requires { start ≤ end × end ≤ length cs.now }
+{
+    for i in start..end {
+        output.push(cs[i]);
+    }
+}
+
+#[total]
+fn chevron_wrap(text: &str) -> String {
+    let cs = characters(text);
+    let mut output = String::new();
+    let mut i = 0;
+    for _step in 0..cs.len() {
+        if i >= cs.len() { break; }
+        if is_word(cs[i]) {
+            let end = hyphenated_end(&cs, i + 1);
+            output.push('<');
+            append_chars(&mut output, &cs, i, end);
+            output.push('>');
+            i = end;
+        } else {
+            output.push(cs[i]);
+            i += 1;
+        }
+    }
+    output
+}
+
+#[total]
+fn chevron_unwrap(text: &str) -> String {
+    let cs = characters(text);
+    let mut output = String::new();
+    let mut i = 0;
+    for _step in 0..cs.len() {
+        if i >= cs.len() { break; }
+        if cs[i] == '<' {
+            let first = word_end(&cs, i + 1);
+            if first > i + 1 {
+                let end = hyphenated_end(&cs, i + 1);
+                if end < cs.len() && cs[end] == '>' {
+                    append_chars(&mut output, &cs, i + 1, end);
+                    i = end + 1;
+                    continue;
+                }
+                if first < cs.len() && cs[first] == '>' {
+                    append_chars(&mut output, &cs, i + 1, first);
+                    i = first + 1;
+                    continue;
+                }
+            }
+        }
+        output.push(cs[i]);
+        i += 1;
+    }
+    output
+}
+
+#[total]
+fn replace_text(text: &str, from: &str, to: &str) -> String {
+    let mut output = String::new();
+    let mut rest = text;
+    for _step in 0..text.len() {
+        if rest.is_empty() { break; }
+        if !from.is_empty() {
+            if let Some(suffix) = rest.strip_prefix(from) {
+                output.push_str(to);
+                rest = suffix;
+                continue;
+            }
+        }
+        let mut chars = rest.chars();
+        match chars.next() {
+            Some(character) => output.push(character),
+            None => break,
+        }
+        rest = chars.as_str();
+    }
+    output
+}
+
+#[total]
+fn replace_scalar(text: &str, from: char, to: char) -> String {
+    let mut output = String::new();
+    for character in text.chars() {
+        output.push(if character == from { to } else { character });
+    }
+    output
+}
+
+#[total]
+fn diphthongs(mut text: String) -> String {
+    for index in 0..DIPHTHONGS.len() {
+        let pair = DIPHTHONGS[index];
+        if text.as_str().contains(pair.0) {
+            text = replace_text(text.as_str(), pair.0, pair.1);
+        }
+    }
+    text
+}
+
+#[total]
+fn is_ambiguous(c: char) -> bool {
+    for index in 0..COMMON_ERRORS.len() {
+        if COMMON_ERRORS[index].0 == c { return true; }
+    }
+    false
+}
+
+#[total]
+fn letters(mut text: String, even_ambiguous: bool) -> String {
+    for index in 0..LETTERS.len() {
+        let pair = LETTERS[index];
+        if !even_ambiguous && is_ambiguous(pair.0) { continue; }
+        if text.as_str().contains(pair.0) {
+            text = replace_scalar(text.as_str(), pair.0, pair.1);
+        }
+    }
+    text
+}
+
+#[total]
+fn ngrams(mut text: String, tables: &[&[(&str, &str)]]) -> String {
+    for table_index in 0..tables.len() {
+        let table = tables[table_index];
+        for pair_index in 0..table.len() {
+            let pair = table[pair_index];
+            if text.as_str().contains(pair.0) {
+                text = replace_text(text.as_str(), pair.0, pair.1);
+            }
+        }
+    }
+    text
+}
+
+/// Transliterates Latin text, retaining the canonical replacement order.
+#[total]
+pub fn georgianise(text: &str, mode: Mode) -> String {
+    match mode {
+        Mode::Fast => letters(diphthongs(String::from(text)), true),
+        Mode::Balanced | Mode::Accurate => {
+            let wrapped = chevron_wrap(decapitalise(text).as_str());
+            let partially = letters(diphthongs(wrapped), false);
+            let resolved = if mode == Mode::Balanced {
+                ngrams(partially, &BALANCED)
+            } else {
+                ngrams(partially, &ACCURATE)
+            };
+            chevron_unwrap(resolved.as_str())
+        }
+    }
+}
+
+/// Georgian to Latin. Ambiguous consonants collapse before diphthongs and letters.
+#[total]
+pub fn latinise(text: &str) -> String {
+    let mut output = String::from(text);
+    for index in 0..COMMON_ERRORS.len() {
+        let pair = COMMON_ERRORS[index];
+        output = replace_scalar(output.as_str(), pair.1[0], pair.0);
+        output = replace_scalar(output.as_str(), pair.1[1], pair.0);
+    }
+    for index in 0..DIPHTHONGS.len() {
+        let pair = DIPHTHONGS[index];
+        output = replace_text(output.as_str(), pair.1, pair.0);
+    }
+    for index in 0..LETTERS.len() {
+        let pair = LETTERS[index];
+        output = replace_scalar(output.as_str(), pair.1, pair.0);
+    }
+    output
+}
+
+#[test]
+fn shared_transliteration_examples() {
+    assert_eq!(georgianise("gamarjoba", Mode::Fast).as_str(), "გამარჯობა");
+    assert_eq!(georgianise("shromis chkhikvi", Mode::Fast).as_str(), "შრომის ჩხიკვი");
+    assert_eq!(georgianise("kartuli ena", Mode::Balanced).as_str(), "ქართული ენა");
+    assert_eq!(georgianise("Gamarjoba msoflio. Rogora khar?", Mode::Balanced).as_str(), "გამარჯობა მსოფლიო. როგორა ხარ?");
+    assert_eq!(latinise("გამარჯობა").as_str(), "gamarjoba");
+}

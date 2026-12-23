@@ -1,0 +1,119 @@
+//! Character frequencies and Friedman index, over the standard Anbani keep class.
+
+ghost { use Rattle.anbani.specs.Statistics as statistics };
+ghost { from Rattle.core.specs.Text.Utf8 use Encodes };
+
+#[total]
+fn is_counted(c: char) -> bool
+    ensures { result ≡ statistics.allowed c }
+{
+    let code = c as u32;
+    (65 <= code && code <= 90) || (97 <= code && code <= 122) ||
+        (1040 <= code && code <= 1103) ||
+        (4256 <= code && code <= 4288) || (4304 <= code && code <= 4336) ||
+        (7312 <= code && code <= 7344) || (11520 <= code && code <= 11552)
+}
+
+/// The exact count table and full scalar length of already uppercased text.
+#[derive(Drop, Debug, PartialEq, Eq)]
+pub struct Counts {
+    pub entries: Vec<(char, u64)>,
+    pub length: u64,
+}
+
+#[total]
+fn add_count(entries: &mut Vec<(char, u64)>, c: char)
+    requires { statistics.sum entries.old < 18446744073709551615 }
+    ensures { entries.new ≡ statistics.add_count c entries.old }
+{
+    for index in 0..entries.len() {
+        let existing = entries[index].0;
+        if existing == c {
+            entries[index].1 += 1;
+            return;
+        }
+        if existing > c {
+            entries.insert(index, (c, 1));
+            return;
+        }
+    }
+    entries.push((c, 1));
+}
+
+/// Count the selected scalars in sorted codepoint order; all scalars contribute to length.
+#[total]
+pub fn count_normalized(upper: &str) -> Counts
+    ensures {
+        (chars : List ℕ) → Encodes chars upper.now →
+          (result.entries ≡ statistics.count chars) × (result.length ≡ length chars)
+    }
+    ensures bound { statistics.sum result.entries ≤ result.length }
+{
+    let mut entries = Vec::new();
+    let mut length = 0u64;
+    for c in upper.chars() {
+        length += 1;
+        if is_counted(c) {
+            add_count(&mut entries, c);
+        }
+    }
+    Counts { entries, length }
+}
+
+/// Count after Unicode uppercasing, including multi-character uppercase expansions.
+#[total]
+pub fn count(text: &str) -> Vec<(char, u64)>
+    ensures { statistics.sum result ≤ 18446744073709551615 }
+{
+    let upper = text.to_uppercase();
+    count_normalized(upper.as_str()).entries
+}
+
+/// Relative frequencies use the full uppercased length including filtered-out scalars.
+#[total]
+pub fn frequency(text: &str) -> Vec<(char, f64)> {
+    let upper = text.to_uppercase();
+    let counts = count_normalized(upper.as_str());
+    let mut result = Vec::new();
+    for pair in counts.entries {
+        result.push((pair.0, pair.1 as f64 / counts.length as f64));
+    }
+    result
+}
+
+/// The exact numerator and denominator for the Friedman index, or (0,1) for fewer than two letters.
+#[total]
+pub fn friedman_ratio(counts: &[(char, u64)]) -> (u128, u128)
+    requires { statistics.sum counts.now ≤ 18446744073709551615 }
+    ensures { result ≡ statistics.ratio counts.now }
+{
+    let mut total = 0u128;
+    let mut numerator = 0u128;
+    for pair in counts {
+        let count = pair.1 as u128;
+        total += count;
+        if count > 0 {
+            numerator += count * (count - 1);
+        }
+    }
+    if total < 2 { (0, 1) } else { (numerator, total * (total - 1)) }
+}
+
+#[total]
+pub fn friedman(text: &str) -> f64 {
+    let counts = count(text);
+    let ratio = friedman_ratio(&counts);
+    ratio.0 as f64 / ratio.1 as f64
+}
+
+#[test]
+fn shared_statistics_examples() {
+    let counts = count("აბ ბ");
+    assert_eq!(counts.len(), 2);
+    assert_eq!(counts[0], ('Ა', 1));
+    assert_eq!(counts[1], ('Ბ', 2));
+    let freq = frequency("აბ ბ");
+    assert_eq!(freq[0].1, 0.25);
+    assert_eq!(freq[1].1, 0.5);
+    assert_eq!(friedman_ratio(&count("ააბ")), (2, 6));
+}

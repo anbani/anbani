@@ -11,3 +11,7 @@ common/data/scripts/morse.json — GPL-3.0-only
   Proposed Kartvelian Morse layout (anbani.js 3.5.0), serialized as JSON without reordering or Unicode normalization.
 common/data/nlp/georgian_contractions.csv — GPL (existing Python metadata; GPLv3 classifier)
   https://github.com/Anbani/anbani.py/blob/9b79bf0244c3f2ec3bdd5b6ff281816d57034e5b/anbani/data/georgian_contractions.csv
+common/data/nlp/ambigram_nc5_len7.csv — GPL (existing Python metadata; GPLv3 classifier)
+  https://github.com/Anbani/anbani.py/blob/9b79bf0244c3f2ec3bdd5b6ff281816d57034e5b/anbani/data/ambigram_nc5_len7.csv
+common/data/nlp/ambigram_nc1_len10.csv — GPL (existing Python metadata; GPLv3 classifier)
+  https://github.com/Anbani/anbani.py/blob/9b79bf0244c3f2ec3bdd5b6ff281816d57034e5b/anbani/data/ambigram_nc1_len10.csv

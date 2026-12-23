@@ -4,9 +4,7 @@
 
 use std::io::Read;
 
-#[unconfined]
-fn print_json_string(text: &str) {
-    let mut output = String::new();
+fn append_json_string(output: &mut String, text: &str) {
     output.push('"');
     for c in text.chars() {
         match c {
@@ -26,6 +24,78 @@ fn print_json_string(text: &str) {
         }
     }
     output.push('"');
+}
+
+#[unconfined]
+fn print_json_string(text: &str) {
+    let mut output = String::new();
+    append_json_string(&mut output, text);
+    println!("{}", output);
+}
+
+fn append_words(output: &mut String, words: &[String]) {
+    output.push('[');
+    let mut first = true;
+    for word in words {
+        if !first { output.push(','); }
+        first = false;
+        append_json_string(output, word.as_str());
+    }
+    output.push(']');
+}
+
+#[unconfined]
+fn print_words(words: &[String]) {
+    let mut output = String::new();
+    append_words(&mut output, words);
+    println!("{}", output);
+}
+
+#[unconfined]
+fn print_nested(parts: &[Vec<String>]) {
+    let mut output = String::new();
+    output.push('[');
+    let mut first = true;
+    for words in parts {
+        if !first { output.push(','); }
+        first = false;
+        append_words(&mut output, words);
+    }
+    output.push(']');
+    println!("{}", output);
+}
+
+#[unconfined]
+fn print_counts(counts: &[(char, u64)]) {
+    let mut output = String::new();
+    output.push('{');
+    let mut first = true;
+    let mut bytes = [0u8; 4];
+    for pair in counts {
+        if !first { output.push(','); }
+        first = false;
+        append_json_string(&mut output, pair.0.encode_utf8(&mut bytes));
+        output.push(':');
+        output.push_str(format!("{}", pair.1).as_str());
+    }
+    output.push('}');
+    println!("{}", output);
+}
+
+#[unconfined]
+fn print_frequency(counts: &[(char, f64)]) {
+    let mut output = String::new();
+    output.push('{');
+    let mut first = true;
+    let mut bytes = [0u8; 4];
+    for pair in counts {
+        if !first { output.push(','); }
+        first = false;
+        append_json_string(&mut output, pair.0.encode_utf8(&mut bytes));
+        output.push(':');
+        output.push_str(format!("{}", pair.1).as_str());
+    }
+    output.push('}');
     println!("{}", output);
 }
 
@@ -108,6 +178,45 @@ fn dispatch(operation: &str, text: &str, arguments: &[String]) -> u8 {
                 Err(error) => { eprintln!("invalid Morse token {}", error.token); 2 }
             }
         }
+        "nlp.georgianise" => {
+            let mode = if arguments.is_empty() {
+                anbani::nlp::Mode::Balanced
+            } else if arguments.len() == 1 {
+                match anbani::nlp::Mode::parse(arguments[0].as_str()) {
+                    Some(value) => value,
+                    None => { eprintln!("unknown transliteration mode"); return 2; }
+                }
+            } else {
+                eprintln!("unexpected argument");
+                return 2;
+            };
+            print_json_string(anbani::nlp::georgianise(text, mode).as_str());
+            0
+        }
+        "nlp.expand" | "nlp.contract" | "nlp.expand_text" | "nlp.contract_text" |
+        "nlp.latinise" | "nlp.word_tokenize" | "nlp.sentence_tokenize" |
+        "nlp.paragraph_tokenize" | "nlp.cleanup" |
+        "toolkit.count" | "toolkit.frequency" | "toolkit.friedman" => {
+            if !arguments.is_empty() {
+                eprintln!("unexpected argument");
+                return 2;
+            }
+            match operation {
+                "nlp.expand" => print_json_string(anbani::nlp::expand(text)),
+                "nlp.contract" => print_json_string(anbani::nlp::contract(text)),
+                "nlp.expand_text" => print_json_string(anbani::nlp::expand_text(text).as_str()),
+                "nlp.contract_text" => print_json_string(anbani::nlp::contract_text(text).as_str()),
+                "nlp.latinise" => print_json_string(anbani::nlp::latinise(text).as_str()),
+                "nlp.word_tokenize" => print_words(&anbani::nlp::word_tokenize(text)),
+                "nlp.sentence_tokenize" => print_nested(&anbani::nlp::sentence_tokenize(text)),
+                "nlp.paragraph_tokenize" => print_nested(&anbani::nlp::paragraph_tokenize(text)),
+                "nlp.cleanup" => print_json_string(anbani::nlp::cleanup(text).as_str()),
+                "toolkit.count" => print_counts(&anbani::statistics::count(text)),
+                "toolkit.frequency" => print_frequency(&anbani::statistics::frequency(text)),
+                _ => println!("{}", anbani::statistics::friedman(text)),
+            }
+            0
+        }
         _ => { eprintln!("unsupported operation"); 2 }
     }
 }
@@ -138,7 +247,7 @@ fn main() -> u8 {
             0
         }
         "capabilities" => {
-            println!("{}", "[\"core.classify\",\"core.convert\",\"core.interpret\",\"toolkit.numeric_value\",\"morse.encode\",\"morse.decode\"]");
+            println!("{}", "[\"core.convert\",\"core.interpret\",\"core.classify\",\"nlp.expand\",\"nlp.contract\",\"nlp.expand_text\",\"nlp.contract_text\",\"nlp.georgianise\",\"nlp.latinise\",\"nlp.word_tokenize\",\"nlp.sentence_tokenize\",\"nlp.paragraph_tokenize\",\"nlp.cleanup\",\"toolkit.count\",\"toolkit.frequency\",\"toolkit.friedman\",\"toolkit.numeric_value\",\"morse.encode\",\"morse.decode\"]");
             0
         }
         "call" | "call-stdin" => {
