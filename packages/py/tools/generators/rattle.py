@@ -103,13 +103,13 @@ def alphabet_files(alphabets: dict[str, list[str]]) -> dict[Path, bytes]:
         "from RattleGenerated.Prelude use ℕ, List, [], ◌∷◌",
         "",
         "abbrev pub keys : List (List ℕ)",
-        "keys = [" + ", ".join(bytes_list(key) for key in SCRIPT_KEYS) + "]",
+        "keys = [ " + ", ".join(bytes_list(key) for key in SCRIPT_KEYS) + " ]",
         "",
         "abbrev pub tables : List (List (List ℕ))",
         "tables = [",
     ]
     for key in SCRIPT_KEYS:
-        specifications.append("    [" + ", ".join(bytes_list(value) for value in alphabets[key]) + "],")
+        specifications.append("    [ " + ", ".join(bytes_list(value) for value in alphabets[key]) + " ],")
     # AnTT list syntax accepts commas between entries, without a trailing comma.
     specifications[-1] = specifications[-1].removesuffix(",")
     specifications.extend(["]", "", "abbrev pub source_index : List (ℕ × ℕ × ℕ)", "source_index = ["])

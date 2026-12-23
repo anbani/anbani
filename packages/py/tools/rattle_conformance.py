@@ -15,6 +15,24 @@ class DomainError(ValueError):
     """The executable rejected a request according to its operation contract."""
 
 
+def validate_conversion_scope(support: dict, operations: set[str]) -> None:
+    scope = support.get("conversion_scope")
+    if scope is not None and (scope != "non-morse" or support.get("status") != "preview"
+            or not {"core.convert", "core.interpret"} <= operations
+            or operations & {"morse.encode", "morse.decode"}):
+        raise ValueError("non-Morse conversion scope requires an alphabet preview without Morse operations")
+
+
+def supports_vector(support: dict, vector: dict) -> bool:
+    if vector["id"] not in support["operations"]:
+        return False
+    if support.get("conversion_scope") == "non-morse" and vector["id"] in {"core.convert", "core.interpret"}:
+        # Positional and bicameral conversion are qualified before the Morse codec.
+        scripts = vector["args"][1:3] if vector["id"] == "core.convert" else vector["args"][1:2]
+        return "kartvelian_morse" not in scripts
+    return True
+
+
 def select_fixtures(support: dict, fixtures: list) -> list:
     operations = support.get("operations")
     if support.get("schema") != 1 or support.get("status") not in {"preview", "stable"}:
@@ -29,7 +47,8 @@ def select_fixtures(support: dict, fixtures: list) -> list:
         raise ValueError(f"Rattle support declares unknown operations: {sorted(requested - available)}")
     if support["status"] == "stable" and requested != available:
         raise ValueError(f"stable Rattle support is missing operations: {sorted(available - requested)}")
-    selected = [(name, {**data, "vectors": [vector for vector in data["vectors"] if vector["id"] in requested]})
+    validate_conversion_scope(support, requested)
+    selected = [(name, {**data, "vectors": [vector for vector in data["vectors"] if supports_vector(support, vector)]})
                 for name, data in fixtures]
     print(f"Rattle coverage: {len(requested)}/{len(available)} operations")
     return selected

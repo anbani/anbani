@@ -19,6 +19,7 @@ from urllib.parse import quote
 
 from processes import install_signal_handlers, run as run_process
 from repo_paths import REPO_ROOT
+from rattle_conformance import supports_vector
 import release
 
 ROOT = REPO_ROOT
@@ -247,7 +248,7 @@ def package_release(context, out, cli):
             "compiler_sha256": compiler["compiler_sha256"], "toolchain_lock_sha256": compiler["toolchain_lock_sha256"],
             "compiler_asset_sha256": compiler["asset_sha256"], "qualification_run_id": compiler["qualification_run_id"],
             "binary_sha256": release.digest(binary), "operations": sorted(operations),
-            "fixture_count": sum(vector["id"] in operations for vector in golden["vectors"]),
+            "fixture_count": sum(supports_vector(support, vector) for vector in golden["vectors"]),
             "claims": support["proof_claims"],
             "negative_proof_control": True,
             "checked_commands": list(release.RATTLE_CHECKED_COMMANDS),
@@ -260,6 +261,8 @@ def package_release(context, out, cli):
                 ),
             },
         }
+        if "conversion_scope" in support:
+            report["conversion_scope"] = support["conversion_scope"]
         (out / names["rattle-proof-report"]).write_bytes(release.json_bytes(report))
     release.inspect_payloads(context, out)
 

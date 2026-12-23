@@ -51,6 +51,9 @@ class RattleDataTests(unittest.TestCase):
     def test_rattle_generated_bytes_are_current(self):
         for path, expected in rattle.render(REPO_ROOT).items():
             self.assertEqual((REPO_ROOT / path).read_bytes(), expected)
+            if path.suffix == ".antt":
+                self.assertNotIn(b"[[", expected, str(path))
+                self.assertNotIn(b"]]", expected, str(path))
 
     def test_unsupported_character_classes_fail_closed(self):
         for pattern in ("abc", "[^a-z]", "[a-]", "[z-a]", "[\\w]"):
@@ -68,6 +71,17 @@ class RattleConformanceTests(unittest.TestCase):
         vectors = [v for _, data in selected for v in data["vectors"]]
         self.assertEqual({v["id"] for v in vectors}, set(self.support["operations"]))
         self.assertEqual(len(vectors), 20)
+
+    def test_alphabet_preview_selects_72_non_morse_vectors(self):
+        support = {**self.support, "status": "preview", "conversion_scope": "non-morse",
+                   "operations": ["core.classify", "toolkit.numeric_value", "core.convert", "core.interpret"]}
+        selected = select_fixtures(support, self.fixtures)
+        vectors = [v for _, data in selected for v in data["vectors"]]
+        self.assertEqual(len(vectors), 72)
+        self.assertFalse(any("kartvelian_morse" in v["args"][1:3] for v in vectors
+                             if v["id"] in {"core.convert", "core.interpret"}))
+        with self.assertRaisesRegex(ValueError, "scope requires"):
+            select_fixtures({**support, "operations": [*support["operations"], "morse.encode"]}, self.fixtures)
 
     def test_stable_status_requires_complete_shared_suite(self):
         with self.assertRaisesRegex(ValueError, "missing operations"):

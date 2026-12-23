@@ -25,6 +25,7 @@ import zipfile
 
 from processes import install_signal_handlers, run as run_process
 from repo_paths import REPO_ROOT
+from rattle_conformance import supports_vector, validate_conversion_scope
 
 ROOT = REPO_ROOT
 REPOSITORY = "Anbani/anbani"
@@ -492,6 +493,10 @@ def validate_rattle_support(support, golden, version):
     require(requested <= available, "Rattle support names an unknown shared operation")
     prerelease = "-" in version.split("+", 1)[0]
     status = support.get("status")
+    try:
+        validate_conversion_scope(support, requested)
+    except ValueError as error:
+        raise ReleaseError(str(error)) from error
     require((status == "preview" and prerelease) or (status == "stable" and not prerelease and requested == available), "Rattle preview/stable version or parity mismatch")
     return requested
 
@@ -588,7 +593,8 @@ def validate_rattle_payload_set(context, artifacts):
         compiler = json_read(source.extractfile(prefix + "compiler.lock.json").read(), "Rattle compiler lock")
     require(set(report["operations"]) == operations and len(report["operations"]) == len(operations), "Rattle proof coverage differs from support manifest")
     require(report["claims"] == support.get("proof_claims"), "Rattle proof claims differ from support manifest")
-    require(report["fixture_count"] == sum(vector["id"] in operations for vector in golden["vectors"]), "Rattle proof fixture count differs from support manifest")
+    require(report.get("conversion_scope") == support.get("conversion_scope"), "Rattle proof conversion scope differs from support manifest")
+    require(report["fixture_count"] == sum(supports_vector(support, vector) for vector in golden["vectors"]), "Rattle proof fixture count differs from support manifest")
     require(hashlib.sha256(lock).hexdigest() == report["toolchain_lock_sha256"], "Rattle proof report toolchain lock mismatch")
     require(json_read(lock, "Rattle toolchain lock")["upstream"]["commit"] == report["upstream_commit"], "Rattle proof upstream SHA mismatch")
     validate_rattle_compiler_lock(compiler, report["toolchain_lock_sha256"], report["upstream_commit"])
