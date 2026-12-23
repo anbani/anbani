@@ -2,7 +2,7 @@
 use crate::generated::morse::{DIGITS, DIRECT, ESCAPE, LAZ, LAZ_REVERSE, WORD};
 
 ghost { use Rattle.anbani.specs.Morse as morse };
-ghost { use Rattle.anbani.specs.MorseData as data };
+ghost { use Rattle.anbani.specs.MorseData as codes };
 ghost { from Rattle.core.specs.Text.Utf8 use Encodes };
 
 /// Controls whether the text side uses Georgian or the Laz Latin profile.
@@ -146,7 +146,7 @@ fn tokens(text: &str) -> Vec<String>
 
 #[total]
 fn digit(token: &str) -> Option<u32>
-    ensures { result ≡ morse.digit_in token.now 0 data.digits }
+    ensures { result ≡ morse.digit_in token.now 0 codes.digits }
     ensures bound { (d : ℕ) → result ≡ Some d → d < 10 }
 {
     for index in 0..10 {
@@ -159,7 +159,7 @@ fn digit(token: &str) -> Option<u32>
 
 #[total]
 fn letter(token: &str) -> Option<char>
-    ensures { result ≡ morse.scalar_in token.now data.direct }
+    ensures { result ≡ morse.scalar_in token.now codes.direct }
 {
     for entry in &DIRECT {
         if entry.1 == token {
