@@ -3,6 +3,8 @@
 
 use super::{fold, not_a_number, NumberError};
 use super::Error;
+use std::marker::Model;
+use super::ordinal::{ordinal_below_1000, ordinal_scale};
 
 ghost { use Rattle.anbani.specs.Numbers as numbers };
 ghost { use Rattle.anbani.specs.NumbersData as numeral_data };
@@ -46,28 +48,34 @@ pub(crate) const SCALES: [(u64, &str); 5] = [
 ];
 
 #[derive(Clone, Copy)]
-pub(crate) enum Part {
-    /// `multiplier × scale` (multiplier 1 is not written).
-    Scale { multiplier: u16, stem: &'static str },
-    /// 1–999 at the end.
-    Rest(u16),
+pub(crate) struct Part {
+    value: u16,
+    stem: Option<&'static str>,
+    ghost bounds: { 1 ≤ value × value < 1000 },
+}
+
+impl Model for Part {
+    ghost Value = { ℕ × Option (List ℕ) };
+    ghost Part = { λ value stem. (value, elim stem [ None ↦ None | Some text ↦ Some text.now ]) };
 }
 
 #[total]
-pub(crate) fn parts(n: u64) -> Vec<Part>
+fn parts(n: u64) -> Vec<Part>
     requires { n ≤ 999999999999999999 }
+    ensures { result ≡ numbers.parts_from n numeral_data.scales }
 {
     let mut out = Vec::new();
     let mut rest = n;
-    for (scale, stem) in SCALES {
+    for index in 0..SCALES.len() {
+        let (scale, stem) = SCALES[index];
         let multiplier = rest / scale;
         rest %= scale;
         if multiplier > 0 {
-            out.push(Part::Scale { multiplier: u16::try_from(multiplier).unwrap_or(u16::MAX), stem });
+            out.push(Part { value: multiplier as u16, stem: Some(stem) });
         }
     }
     if rest > 0 {
-        out.push(Part::Rest(u16::try_from(rest).unwrap_or(u16::MAX)));
+        out.push(Part { value: rest as u16, stem: None });
     }
     out
 }
@@ -107,39 +115,48 @@ pub(crate) fn scale_head(multiplier: u16, stem: &str) -> String
     ensures { result ≡ numbers.scale_head multiplier stem.now }
 {
     if multiplier > 1 {
-        format!("{} {stem}", below_1000(multiplier))
+        let mut word = below_1000(multiplier);
+        word.push(' ');
+        word.push_str(stem);
+        word
     } else {
         String::from(stem)
     }
 }
 
 #[total]
-fn positive_words(n: u64) -> String
+pub(crate) fn positive_words(n: u64, ordinal: bool) -> String
     requires { 1 ≤ n × n ≤ 999999999999999999 }
-    ensures { result ≡ numbers.cardinal_from n numeral_data.scales }
+    ensures { result ≡ numbers.render_parts ordinal (numbers.parts_from n numeral_data.scales) }
 {
     let parts = parts(n);
     let last = parts.len().saturating_sub(1);
     let mut out = String::new();
-    for (i, part) in parts.iter().enumerate() {
-        if i > 0 {
-            out.push(' ');
-        }
-        match *part {
-            Part::Scale { multiplier, stem } => {
-                out.push_str(&scale_head(multiplier, stem));
-                if i == last {
-                    out.push('ი');
-                }
+    for index in 0..parts.len() {
+        let part = parts[index];
+        let final_part = index == last;
+        match part.stem {
+            Some(stem) if ordinal && final_part => out.push_str(&ordinal_scale(part.value, stem)),
+            Some(stem) => {
+                out.push_str(&scale_head(part.value, stem));
+                if final_part { out.push('ი'); }
             }
-            Part::Rest(r) => out.push_str(&below_1000(r)),
+            None if ordinal && final_part => out.push_str(&ordinal_below_1000(part.value)),
+            None => out.push_str(&below_1000(part.value)),
         }
+        if !final_part { out.push(' '); }
     }
     out
 }
 
 #[total]
-pub(crate) fn magnitude(n: i64) -> Result<u64, Error> {
+pub(crate) fn magnitude(n: i64) -> Result<u64, Error>
+    ensures bound { elim result [ Ok value ↦ value ≤ 999999999999999999 | Err _ ↦ ⊤ ] }
+    ensures nonzero { elim result [ Ok value ↦ n ≢ pos 0 → 0 < value | Err _ ↦ ⊤ ] }
+    ensures positive { (m : ℕ) → n ≡ pos m → elim result [ Ok value ↦ value ≡ m | Err _ ↦ 999999999999999999 < m ] }
+    ensures negative { (m : ℕ) → 0 < m → n ≡ pos 0 -ℤ pos m → elim result [ Ok value ↦ value ≡ m | Err _ ↦ 999999999999999999 < m ] }
+{
+
     let m = n.unsigned_abs();
     if m > MAX.unsigned_abs() {
         return Err(NumberError::OutOfRange { value: format!("{n}"), range: "-(10^18 - 1)..=10^18 - 1" }.into());
@@ -165,8 +182,12 @@ pub fn words(n: i64) -> Result<String, Error>
     let m = magnitude(n)?;
     Ok(match (n < 0, m) {
         (_, 0) => String::from(BELOW_20[0]),
-        (true, _) => format!("მინუს {}", positive_words(m)),
-        (false, _) => positive_words(m),
+        (true, _) => {
+            let mut word = String::from("მინუს ");
+            word.push_str(&positive_words(m, false));
+            word
+        },
+        (false, _) => positive_words(m, false),
     })
 }
 
@@ -210,7 +231,7 @@ pub(crate) fn group(digits: &str) -> String {
     }
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len().saturating_sub(i)) % 3 == 0 {
             out.push('\u{A0}');
         }
         out.push(c);
@@ -264,7 +285,7 @@ fn digits_value(digits: &str, negative: bool, original: &str) -> Result<i64, Err
     if value > MAX {
         return Err(too_big().into());
     }
-    Ok(if negative { -value } else { value })
+    Ok(if negative { value.checked_neg().ok_or_else(too_big)? } else { value })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

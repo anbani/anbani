@@ -27,6 +27,11 @@ use Rattle.anbani.specs.Legacy as legacy
 use Rattle.anbani.specs.Normalize as normalization
 use Rattle.anbani.specs.Phon as phon
 use Rattle.anbani.specs.Art as art
+from Rattle.anbani.crate.given {𝓁} use numbers-cardinal-parts-given, numbers-cardinal-positive_words-given,
+    numbers-date-impl-Date-weekday-given
+use Rattle.anbani.specs.Numbers as numbers
+from Rattle.anbani.specs.NumbersData use scales
+from Prim.Native.Nat use ◌%◌, ◌/◌
 from RattleGenerated.Prelude use eqb, not
 from Rattle.core.specs.Text.Utf8 use encode
 from std.List use reverse
@@ -380,3 +385,28 @@ art-sample = record {
     loop-c = λ now. alphabet.ByteAccumulator (λ c. encode 4347 ++ encode c)
         now.args.text.now now.c-iterator now.out;
 }
+
+
+abbrev pub numbers-cardinal-parts : numbers-cardinal-parts-given
+numbers-cardinal-parts = record {
+    loop-index = λ now. (now.rest < numbers.scale_limit (drop now.index scales)) ×
+        (now.out ++ numbers.parts_from now.rest (drop now.index scales) ≡ numbers.parts_from now.args.n scales);
+}
+
+abbrev pub numbers-cardinal-positive_words : numbers-cardinal-positive_words-given
+numbers-cardinal-positive_words = record {
+    loop-index = λ now. (now.last ≡ length now.parts - 1) ×
+        (now.out ++ numbers.render_parts now.args.ordinal (drop now.index now.parts) ≡
+            numbers.render_parts now.args.ordinal (numbers.parts_from now.args.n scales));
+}
+
+abbrev pub numbers-date-impl-Date-weekday : numbers-date-impl-Date-weekday-given
+numbers-date-impl-Date-weekday = record {
+    loop-month = λ now. (now.prior ≡ now.args.self.year - 1) ×
+        (now.days ≡ now.prior * 365 + now.prior / 4 - now.prior / 100 + now.prior / 400 +
+            numbers.prior_months now.args.self.year (now.month - 1));
+}
+
+
+abbrev pub numbers-ordinal-decimal_digits-size : ℕ → ℕ → ℕ
+numbers-ordinal-decimal_digits-size _ fuel = fuel

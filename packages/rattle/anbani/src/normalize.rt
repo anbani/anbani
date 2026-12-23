@@ -1,5 +1,7 @@
 //! Clean, search and modern normalisation of Georgian text.
 use crate::alphabet::append_letter;
+use crate::script::in_ranges;
+use crate::generated::letters::{MKHEDRULI, MTAVRULI, ASOMTAVRULI, NUSKHURI};
 
 ghost { use Rattle.anbani.specs.Normalize as normalization };
 ghost { from Rattle.core.specs.Text.Utf8 use Encodes };
@@ -45,14 +47,14 @@ fn append_clean(output: &mut String, c: char, search: bool)
         output.push('\'');
     } else if !invisible(c) {
         if search {
-            let mask = crate::script::mask_of(c as u32);
-            if mask & 1 != 0 {
+            let code = c as u32;
+            if in_ranges(code, &MKHEDRULI) {
                 output.push(c);
-            } else if mask & 2 != 0 {
+            } else if in_ranges(code, &MTAVRULI) {
                 append_letter(output, c, 2, 1);
-            } else if mask & 4 != 0 {
+            } else if in_ranges(code, &ASOMTAVRULI) {
                 append_letter(output, c, 3, 1);
-            } else if mask & 8 != 0 {
+            } else if in_ranges(code, &NUSKHURI) {
                 append_letter(output, c, 4, 1);
             } else {
                 output.push(c);

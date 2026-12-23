@@ -5,7 +5,7 @@ use crate::generated::letters::{MKHEDRULI, MTAVRULI, ASOMTAVRULI, NUSKHURI, LATI
 ghost { from Rattle.core.specs.Text.Utf8 use Encodes };
 
 #[total]
-fn in_ranges(code: u32, ranges: &[(u32, u32)]) -> bool
+pub(crate) fn in_ranges(code: u32, ranges: &[(u32, u32)]) -> bool
     ensures { result ≡ specs.in_ranges code ranges.now }
 {
     for bounds in ranges {

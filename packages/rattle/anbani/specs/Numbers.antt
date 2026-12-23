@@ -78,14 +78,31 @@ abbrev pub scale_head : ℕ → List ℕ → List ℕ
 scale_head multiplier stem =
     cond (ltb 1 multiplier) (cardinal_below_1000 multiplier ++ [ 32 ] ++ stem) stem
 
-abbrev pub cardinal_from : ℕ → List (ℕ × List ℕ) → List ℕ
-cardinal_from n [] = cardinal_below_1000 n
-cardinal_from n (scale ∷ rest) =
+abbrev pub parts_from : ℕ → List (ℕ × List ℕ) → List (ℕ × Option (List ℕ))
+parts_from n [] = cond (eqb n 0) [] [ (n, None) ]
+parts_from n (scale ∷ rest) =
     let multiplier = n / scale.0 in
-    let remainder = n % scale.0 in
-    cond (eqb multiplier 0) (cardinal_from remainder rest)
-      (scale_head multiplier scale.1 ++
-        cond (eqb remainder 0) i ([ 32 ] ++ cardinal_from remainder rest))
+    let later = parts_from (n % scale.0) rest in
+    cond (eqb multiplier 0) later ((multiplier, Some scale.1) ∷ later)
+
+abbrev pub scale_limit : List (ℕ × List ℕ) → ℕ
+scale_limit [] = 1000
+scale_limit (head ∷ _) = head.0 * 1000
+
+abbrev pub cardinal_part : (ℕ × Option (List ℕ)) → Bool → List ℕ
+cardinal_part part last = elim part.1 [
+    None ↦ cardinal_below_1000 part.0
+    | Some stem ↦ scale_head part.0 stem ++ cond last i []
+]
+
+abbrev pub render_cardinal : List (ℕ × Option (List ℕ)) → List ℕ
+render_cardinal [] = []
+render_cardinal (part ∷ rest) =
+    cond (eqb (length rest) 0) (cardinal_part part true)
+        (cardinal_part part false ++ [ 32 ] ++ render_cardinal rest)
+
+abbrev pub cardinal_from : ℕ → List (ℕ × List ℕ) → List ℕ
+cardinal_from n rows = cond (eqb n 0) (cardinal_below_1000 0) (render_cardinal (parts_from n rows))
 
 abbrev pub cardinal : ℕ → Bool → Option (List ℕ)
 cardinal magnitude negative =
@@ -132,14 +149,22 @@ ordinal_scale multiplier stem =
     cond (same stem thousand) (me ++ joined ++ thousand ++ e)
       (me ++ remove_suffix joined i ++ stem ++ e)
 
+abbrev pub ordinal_part : (ℕ × Option (List ℕ)) → Bool → List ℕ
+ordinal_part part last = cond last
+    (elim part.1 [ None ↦ ordinal_below_1000 part.0 | Some stem ↦ ordinal_scale part.0 stem ])
+    (cardinal_part part false)
+
+abbrev pub render_ordinal : List (ℕ × Option (List ℕ)) → List ℕ
+render_ordinal [] = []
+render_ordinal (part ∷ rest) =
+    cond (eqb (length rest) 0) (ordinal_part part true)
+        (ordinal_part part false ++ [ 32 ] ++ render_ordinal rest)
+
 abbrev pub ordinal_from : ℕ → List (ℕ × List ℕ) → List ℕ
-ordinal_from n [] = ordinal_below_1000 n
-ordinal_from n (scale ∷ rest) =
-    let multiplier = n / scale.0 in
-    let remainder = n % scale.0 in
-    cond (eqb multiplier 0) (ordinal_from remainder rest)
-      (cond (eqb remainder 0) (ordinal_scale multiplier scale.1)
-        (scale_head multiplier scale.1 ++ [ 32 ] ++ ordinal_from remainder rest))
+ordinal_from n rows = render_ordinal (parts_from n rows)
+
+abbrev pub render_parts : Bool → List (ℕ × Option (List ℕ)) → List ℕ
+render_parts ordinal = cond ordinal render_ordinal render_cardinal
 
 abbrev pub ordinal : ℕ → Option (List ℕ)
 ordinal n =

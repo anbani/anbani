@@ -34,7 +34,7 @@ fn fold(c: char) -> Option<char>
     for script in &[1usize, 2, 3, 4] {
         if let Some(row) = find_index(*script, c as u32) {
             if is_letter_row(row) {
-                return TABLES[1][row].chars().next();
+                return crate::bicameral::characters(TABLES[1][row]).first().copied();
             }
             return None;
         }

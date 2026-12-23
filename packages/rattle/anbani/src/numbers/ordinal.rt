@@ -2,7 +2,7 @@
 
 
 use super::cardinal::{
-    self, below_1000, magnitude, parse_compact, parts, scale_head, Part, BELOW_20, HUNDREDS, VIGESIMAL,
+    self, below_1000, magnitude, parse_compact, positive_words, BELOW_20, HUNDREDS, VIGESIMAL,
 };
 use super::{fold, not_a_number, NumberError};
 use super::Error;
@@ -43,7 +43,7 @@ fn ordinal_below_100(n: u16) -> String
 }
 
 #[total]
-fn ordinal_below_1000(n: u16) -> String
+pub(crate) fn ordinal_below_1000(n: u16) -> String
     requires { 1 ≤ n × n < 1000 }
     ensures { result ≡ numbers.ordinal_below_1000 n }
 {
@@ -56,7 +56,7 @@ fn ordinal_below_1000(n: u16) -> String
 }
 
 #[total]
-fn ordinal_scale(multiplier: u16, stem: &str) -> String
+pub(crate) fn ordinal_scale(multiplier: u16, stem: &str) -> String
     requires { 1 ≤ multiplier × multiplier < 1000 }
     ensures { result ≡ numbers.ordinal_scale multiplier stem.now }
 {
@@ -84,22 +84,7 @@ pub fn ordinal_words(n: i64) -> Result<String, Error>
     if n < 1 {
         return Err(NumberError::OutOfRange { value: format!("{n}"), range: "1..=10^18 - 1" }.into());
     }
-    let parts = parts(magnitude(n)?);
-    let Some((last, head)) = parts.split_last() else {
-        return Err(NumberError::OutOfRange { value: format!("{n}"), range: "1..=10^18 - 1" }.into());
-    };
-    let mut out: Vec<String> = head
-        .iter()
-        .map(|p| match *p {
-            Part::Scale { multiplier, stem } => scale_head(multiplier, stem),
-            Part::Rest(r) => below_1000(r),
-        })
-        .collect();
-    out.push(match *last {
-        Part::Scale { multiplier, stem } => ordinal_scale(multiplier, stem),
-        Part::Rest(r) => ordinal_below_1000(r),
-    });
-    Ok(out.join(" "))
+    Ok(positive_words(magnitude(n)?, true))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -121,6 +106,17 @@ fn side(n: i64) -> Result<Side, Error> {
     })
 }
 
+#[total]
+fn decimal_digits(n: u64, fuel: u8) -> String
+    ensures { result ≡ numbers.decimal_from fuel n }
+{
+    if fuel == 0 { return String::new(); }
+    let mut output = if n < 10 { String::new() } else { decimal_digits(n / 10, fuel - 1) };
+    let digit = (n % 10) as u32;
+    output.push(char::from_u32(48 + digit).unwrap_or('0'));
+    output
+}
+
 /// The digit ordinal the norm asks for [N 2.3, 2.4]: `1-ელი`, `მე-7`, `მე-100`, `27-ე`, `102-ე`.
 ///
 /// # Errors
@@ -132,11 +128,18 @@ pub fn ordinal_digits(n: i64) -> Result<String, Error>
           elim result [ Ok text ↦ Some text | Err _ ↦ None ] ≡ numbers.ordinal_digits m
     }
 {
-    Ok(match side(n)? {
-        Side::First => String::from("1-ელი"),
-        Side::Prefix => format!("მე-{n}"),
-        Side::Suffix => format!("{n}-ე"),
-    })
+    let word = ordinal_words(n)?;
+    if n == 1 { return Ok(String::from("1-ელი")); }
+    let digits = decimal_digits(n.unsigned_abs(), 20);
+    if word.starts_with("მე") {
+        let mut output = String::from("მე-");
+        output.push_str(&digits);
+        Ok(output)
+    } else {
+        let mut output = digits;
+        output.push_str("-ე");
+        Ok(output)
+    }
 }
 
 #[total]
@@ -154,7 +157,7 @@ pub(crate) fn parse_ordinal_digits(t: &str) -> Result<i64, Error> {
         return not_a_number(t, "expected digits in the ordinal");
     };
     let n = n?;
-    if side(n)? != got {
+    if side(n)? as u8 != got as u8 {
         return Err(NumberError::WrongOrdinalForm { got: String::from(t), expected: ordinal_digits(n)? }.into());
     }
     Ok(n)
@@ -168,11 +171,19 @@ fn parse_compact_ordinal(s: &str, original: &str) -> Result<u64, Error> {
     let Some(body) = s.strip_suffix('ე') else {
         return not_a_number(original, "an ordinal ends in -ე or is პირველი");
     };
-    let at = body.match_indices("მე").map(|(i, _)| i).filter(|&i| !body[i + "მე".len()..].starts_with('ტ')).last();
-    let Some(at) = at else {
+    let mut split = None;
+    for (i, _) in body.match_indices("მე") {
+        if let Some(tail) = body.get(i.saturating_add("მე".len())..) {
+            if !tail.starts_with('ტ') { split = Some(i); }
+        }
+    }
+    let Some(at) = split else {
         return not_a_number(original, "an ordinal carries მე-");
     };
-    let mut cardinal = format!("{}{}", &body[..at], &body[at + "მე".len()..]);
+    let Some(head) = body.get(..at) else { return not_a_number(original, "an ordinal carries მე-"); };
+    let Some(tail) = body.get(at.saturating_add("მე".len())..) else { return not_a_number(original, "an ordinal carries მე-"); };
+    let mut cardinal = String::from(head);
+    cardinal.push_str(tail);
     if cardinal.is_empty() {
         return not_a_number(original, "მე-…-ე needs a number");
     }
@@ -210,10 +221,16 @@ fn fraction_word(den: i64) -> Result<String, Error> {
         return Ok(String::from("ნახევარი"));
     }
     let ordinal = ordinal_words(den)?;
-    Ok(match ordinal.strip_suffix("პირველი") {
-        Some(head) => format!("{head}მეერთედი"),
-        None => format!("{ordinal}დი"),
-    })
+    let result = if let Some(head) = ordinal.strip_suffix("პირველი") {
+        let mut value = String::from(head);
+        value.push_str("მეერთედი");
+        value
+    } else {
+        let mut value = ordinal;
+        value.push_str("დი");
+        value
+    };
+    Ok(result)
 }
 
 /// A fraction in words: `(3, 4)` → `სამი მეოთხედი`, `(1, 2)` → `ნახევარი` (the composition is a convention).
@@ -231,10 +248,13 @@ pub fn fraction_words(numerator: i64, denominator: i64) -> Result<String, Error>
         let value = format!("{numerator}/{denominator}");
         return Err(NumberError::OutOfRange { value, range: "numerator >= 1, denominator >= 2" }.into());
     }
-    if (numerator, denominator) == (1, 2) {
+    if numerator == 1 && denominator == 2 {
         return fraction_word(2);
     }
-    Ok(format!("{} {}", cardinal::words(numerator)?, fraction_word(denominator)?))
+    let mut result = cardinal::words(numerator)?;
+    result.push(' ');
+    result.push_str(&fraction_word(denominator)?);
+    Ok(result)
 }
 
 #[total]
@@ -265,11 +285,11 @@ pub fn parse_fraction(text: &str) -> Result<(i64, i64), Error> {
     };
     let mut fallback = None;
     for k in (0..tokens.len()).rev() {
-        if k > 0 && !tokens[k - 1].ends_with(['ი', 'ა']) {
+        if k > 0 && !tokens.get(k - 1).is_some_and(|token| token.ends_with(['ი', 'ა'])) {
             continue;
         }
-        let numerator = if k == 0 { Ok(1) } else { parse_compact(&tokens[..k].concat(), text) };
-        let denominator = parse_fraction_word(&tokens[k..].concat(), text);
+        let numerator = if k == 0 { Ok(1) } else { parse_compact(&tokens.get(..k).unwrap_or_default().concat(), text) };
+        let denominator = parse_fraction_word(&tokens.get(k..).unwrap_or_default().concat(), text);
         if let (Ok(n), Ok(d)) = (numerator, denominator) {
             if n >= 1 && d >= 2 {
                 let pair = (to_i64(n)?, to_i64(d)?);

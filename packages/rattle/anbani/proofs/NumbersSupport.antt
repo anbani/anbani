@@ -1,0 +1,25 @@
+-- Finite scale-table and calendar arithmetic used by the native numeral loops.
+from RattleGenerated.Prelude use List, ℕ, [], ◌≡◌, ◌≤◌, ◌<◌, ◌*◌
+from Prim.Native.Nat use zero, suc
+from native.List use get_or, drop
+from std.Path use refl
+from Rattle.anbani.specs.NumbersData use scales
+use Rattle.anbani.specs.Numbers as numbers
+
+pub scale-facts : (index : ℕ) → index < 5 →
+    let row = get_or scales index (0, []) in
+    (0 < row.0) × (numbers.scale_limit (drop index scales) ≡ row.0 * 1000) ×
+        (numbers.scale_limit (drop (suc index) scales) ≡ row.0)
+scale-facts zero _ = (omega, refl, refl)
+scale-facts (suc zero) _ = (omega, refl, refl)
+scale-facts (suc (suc zero)) _ = (omega, refl, refl)
+scale-facts (suc (suc (suc zero))) _ = (omega, refl, refl)
+scale-facts (suc (suc (suc (suc zero)))) _ = (omega, refl, refl)
+scale-facts (suc (suc (suc (suc (suc more))))) bound = absurd (omega only bound)
+
+pub month-bound : (year month : ℕ) → numbers.month_length year month ≤ 31
+month-bound year month = grind
+
+pub prior-months-bound : (year month : ℕ) → numbers.prior_months year month ≤ 31 * month
+prior-months-bound year zero = omega
+prior-months-bound year (suc n) = omega (month-bound year (suc n), prior-months-bound year n)

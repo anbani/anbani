@@ -61,6 +61,7 @@ pub mod AlphabetSupport
 pub mod MorseSupport
 pub mod SharedSupport
 pub mod LetterNumbersSupport
+pub mod NumbersSupport
 
 pub script-classify_mask-loop-c-init : needs.script-classify_mask-loop-c-init-goal
 script-classify_mask-loop-c-init known =
@@ -1682,7 +1683,7 @@ letter_numbers-to_letters-returns known =
 
 pub legacy-decode_index-loop-c-preserved : needs.legacy-decode_index-loop-c-preserved-goal
 legacy-decode_index-loop-c-preserved known =
-    let mapper = λ c. encode (legacy.decode_scalar known.args.mode c) in
+    let mapper : ℕ → List ℕ = λ c. encode (legacy.decode_scalar known.args.mode c) in
     let before = known.loop-c.c-iterator in
     let after = known.borrow-next.new in
     let c = known.in-Some.field-0 in
@@ -1692,7 +1693,7 @@ legacy-decode_index-loop-c-preserved known =
 
 pub legacy-decode_index-returns : needs.legacy-decode_index-returns-goal
 legacy-decode_index-returns known chars encoded =
-    let mapper = λ c. encode (legacy.decode_scalar known.args.mode c) in
+    let mapper : ℕ → List ℕ = λ c. encode (legacy.decode_scalar known.args.mode c) in
     let output = known.loop-c.output in
     let empty : known.loop-c.c-iterator ≡ [] = grind in
     let finished = subst (λ remaining. alphabet.ByteAccumulator mapper known.args.text.now remaining output)
@@ -1701,7 +1702,7 @@ legacy-decode_index-returns known chars encoded =
 
 pub legacy-relayout_index-loop-c-preserved : needs.legacy-relayout_index-loop-c-preserved-goal
 legacy-relayout_index-loop-c-preserved known =
-    let mapper = λ c. encode (legacy.relayout_scalar known.args.mode c) in
+    let mapper : ℕ → List ℕ = λ c. encode (legacy.relayout_scalar known.args.mode c) in
     let before = known.loop-c.c-iterator in
     let after = known.borrow-next.new in
     let c = known.in-Some.field-0 in
@@ -1711,9 +1712,64 @@ legacy-relayout_index-loop-c-preserved known =
 
 pub legacy-relayout_index-returns : needs.legacy-relayout_index-returns-goal
 legacy-relayout_index-returns known chars encoded =
-    let mapper = λ c. encode (legacy.relayout_scalar known.args.mode c) in
+    let mapper : ℕ → List ℕ = λ c. encode (legacy.relayout_scalar known.args.mode c) in
     let output = known.loop-c.output in
     let empty : known.loop-c.c-iterator ≡ [] = grind in
     let finished = subst (λ remaining. alphabet.ByteAccumulator mapper known.args.text.now remaining output)
         empty known.loop-c.invariant in
     bytes-finish mapper known.args.text.now output finished chars encoded
+
+pub normalize-normalize-loop-c-preserved : needs.normalize-normalize-loop-c-preserved-goal
+normalize-normalize-loop-c-preserved known =
+    let mapper = normalization.clean_char (not (eqb known.args.profile.mode 0)) in
+    let before = known.loop-c.c-iterator in
+    let after = known.borrow-next.new in
+    let c = known.in-Some.field-0 in
+    subst (alphabet.ByteAccumulator mapper known.args.text.now after) (sym known.append_clean.ensures.value)
+        (bytes-step mapper known.args.text.now before known.loop-c.output c after known.loop-c.invariant grind)
+
+pub normalize-normalize-returns-then-mode-ne2 : needs.normalize-normalize-returns-then-mode-ne2-goal
+normalize-normalize-returns-then-mode-ne2 known chars encoded =
+    let mapper = normalization.clean_char (not (eqb known.args.profile.mode 0)) in
+    let output = known.loop-c.output in
+    let empty : known.loop-c.c-iterator ≡ [] = grind in
+    let finished = subst (λ remaining. alphabet.ByteAccumulator mapper known.args.text.now remaining output)
+        empty known.loop-c.invariant in
+    grind (bytes-finish mapper known.args.text.now output finished chars encoded, known.if-mode-ne2.is)
+
+pub normalize-normalize-returns : needs.normalize-normalize-returns-goal
+normalize-normalize-returns known chars encoded =
+    let mapper = normalization.clean_char (not (eqb known.args.profile.mode 0)) in
+    let output = known.loop-c.output in
+    let empty : known.loop-c.c-iterator ≡ [] = grind in
+    let finished = subst (λ remaining. alphabet.ByteAccumulator mapper known.args.text.now remaining output)
+        empty known.loop-c.invariant in
+    let clean = bytes-finish mapper known.args.text.now output finished chars encoded in
+    known.modernise.ensures.value ∙ ap (λ bs. normalization.modernise (length bs) bs) (known.as_str.ensures.value ∙ clean) ∙
+        grind only known.if-mode-ne2.is
+
+pub art-sample-loop-c-preserved : needs.art-sample-loop-c-preserved-goal
+art-sample-loop-c-preserved known =
+    let mapper : ℕ → List ℕ = λ c. encode 4347 ++ encode c in
+    let before = known.loop-c.c-iterator in
+    let after = known.borrow-next.new in
+    let c = known.in-Some.field-0 in
+    let output = known.loop-c.out in
+    let actual = known.push-2.ensures.value ∙ ap (λ bs. bs ++ encode c) known.push.ensures.value ∙
+        append_assoc output (encode 4347) (encode c) in
+    subst (alphabet.ByteAccumulator mapper known.args.text.now after) (sym actual)
+        (bytes-step mapper known.args.text.now before output c after known.loop-c.invariant grind)
+
+pub art-sample-returns : needs.art-sample-returns-goal
+art-sample-returns known chars encoded =
+    let mapper : ℕ → List ℕ = λ c. encode 4347 ++ encode c in
+    let output = known.loop-c.out in
+    let empty : known.loop-c.c-iterator ≡ [] = grind in
+    let finished = subst (λ remaining. alphabet.ByteAccumulator mapper known.args.text.now remaining output)
+        empty known.loop-c.invariant in
+    let exact = known.push-3.ensures.value ∙
+        ap (λ bs. bs ++ encode 4347) (bytes-finish mapper known.args.text.now output finished chars encoded) in
+    elim chars [
+      | [] ↦ absurd (grind (encoded.1, known.if-is_empty.is, known.is_empty.ensures.value))
+      | c ∷ rest ↦ exact
+    ]

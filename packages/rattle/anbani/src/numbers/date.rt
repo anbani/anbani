@@ -246,7 +246,7 @@ fn month_of(token: &str) -> Option<i64> {
     [MONTHS, MONTHS_GENITIVE, MONTHS_ABBR]
         .iter()
         .find_map(|names| names.iter().position(|n| *n == token))
-        .and_then(|i| i64::try_from(i + 1).ok())
+        .and_then(|i| i64::try_from(i.saturating_add(1)).ok())
 }
 
 #[total]
@@ -260,7 +260,9 @@ fn value_of(tokens: &[&str], text: &str, what: &'static str) -> Result<i64, Erro
 }
 
 #[total]
-fn numeric(t: &str, text: &str) -> Option<Result<Date, Error>> {
+fn numeric(t: &str, text: &str) -> Option<Result<Date, Error>>
+    ensures { elim result [ Some answer ↦ elim answer [ Ok date ↦ numbers.valid_date date.year date.month date.day ≡ true | Err _ ↦ ⊤ ] | None ↦ ⊤ ] }
+{
     let all_digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let fields: Vec<&str> = t.split(['.', '-']).collect();
     let [a, b, c] = fields.as_slice() else {
