@@ -1,5 +1,5 @@
 from RattleGenerated.Prelude use ThisTarget, Bool, bit_or, true, false, eqb, ◌&&◌
-from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌%◌, ◌<◌, ◌≤◌
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 use Rattle.anbani.crate.needs {𝓁} as needs
@@ -13,6 +13,8 @@ from Rattle.core.specs.Text.Utf8 use IsUtf8, AreScalars
 from Rattle.core.specs.Lemmas.Text.Utf8 use utf8_after
 from Rattle.core.specs.Lemmas.Text.Str use test_out
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_at
+from RattleLanguage.Target use address_space
+from native.Nat use mod-eq_of_lt
 from std.List use append-nil, append_assoc, ◌++◌, ◌∷◌
 from Rattle.anbani.specs.AlphabetData use tables, keys
 from Rattle.anbani.specs.Abbreviations use abbreviations
@@ -347,8 +349,7 @@ pub bicameral-abbreviation_stops-loop-entry-preserved : needs.bicameral-abbrevia
 bicameral-abbreviation_stops-loop-entry-preserved known =
     let bytes = known.in-Some.field-0.now.0.now in
     let lower = known.args.lower in
-    let encoded = has_its_characters bytes (test_out bytes grind) in
-    let folded = known.convert_unicameral-converted.ensures.value (characters_of bytes) encoded in
+    let folded = known.convert_unicameral-converted.ensures.by_chars in
     let made : known.characters.result ≡ alphabet.convert_chars 1 lower (characters_of bytes) = grind folded in
     let row = (alphabet.convert_chars 1 lower (characters_of bytes), known.in-Some.field-0.now.1) in
     let next = bicameral.converted_keys lower (map (λ entry. (entry.0.now, entry.1)) known.borrow-next.new) in
@@ -360,9 +361,16 @@ bicameral-abbreviation_stops-loop-entry-preserved known =
 
 pub bicameral-abbreviation_stops-loop-i-init : needs.bicameral-abbreviation_stops-loop-i-init-goal
 bicameral-abbreviation_stops-loop-i-init known =
-    let keys_same : known.loop-entry.keys ≡ bicameral.converted_keys known.args.lower abbreviations =
-        grind (append-nil known.loop-entry.keys) in
-    grind keys_same
+    let keys = known.loop-entry.keys in
+    let cs = known.args.cs.now in
+    let lower = known.args.lower in
+    let keys_same : keys ≡ bicameral.converted_keys lower abbreviations = grind (append-nil keys) in
+    let empty = known.new-mask.ensures.value in
+    let count : length cs - 0 ≡ length cs = omega in
+    (ap length empty, keys_same,
+        ap (λ mask. mask ++ bicameral.mask_from_keys (length cs - 0) cs 0 keys) empty ∙
+        ap (λ n. bicameral.mask_from_keys n cs 0 keys) count ∙
+        ap (λ ks. bicameral.mask_from_keys (length cs) cs 0 ks) keys_same)
 
 pub bicameral-abbreviation_stops-loop-i-preserved : needs.bicameral-abbreviation_stops-loop-i-preserved-goal
 bicameral-abbreviation_stops-loop-i-preserved known =
@@ -380,7 +388,13 @@ bicameral-abbreviation_stops-loop-i-preserved known =
     let mask = known.loop-i.mask in
     let same = ap (λ prefix. prefix ++ tail) known.push-2.ensures.value ∙
         append_assoc mask [ hit ] tail ∙ ap (λ rest. mask ++ rest) (sym remaining) ∙ known.loop-i.invariant.2 in
-    grind (same, length-append mask [ hit ])
+    let index_is : (index + 1) % (address_space known.target) ≡ index + 1 =
+        mod-eq_of_lt (omega only (known.loop-i-test.is, known.len.ensures.value, known.ranges.cs-length)) in
+    let len_new = ap length known.push-2.ensures.value ∙ length-append mask [ hit ] ∙
+        ap (λ n. n + 1) known.loop-i.invariant.0 in
+    (len_new ∙ sym index_is, known.loop-i.invariant.1,
+        ap (λ next. known.borrow-push-2.new ++ bicameral.mask_from_keys (length cs - next) cs next keys)
+            index_is ∙ same)
 
 pub bicameral-abbreviation_stops-returns : needs.bicameral-abbreviation_stops-returns-goal
 bicameral-abbreviation_stops-returns known =
@@ -472,3 +486,39 @@ pub bicameral-render-returns : needs.bicameral-render-returns-goal
 bicameral-render-returns known =
     let fuel : length known.args.cs.now - known.loop-_step._step ≡ 0 = omega in
     grind (fuel, append-nil known.loop-_step.output)
+
+pub alphabet-convert_unicameral-returns-clause-by_chars : needs.alphabet-convert_unicameral-returns-clause-by_chars-goal
+alphabet-convert_unicameral-returns-clause-by_chars known =
+    let mapper = alphabet.letter known.args.source known.args.target in
+    let bytes = known.args.text.now in
+    let output = known.loop-character.output in
+    let chars = characters_of bytes in
+    let encoded = has_its_characters bytes known.chars.ensures.is_utf8 in
+    let empty : known.loop-character.character-iterator ≡ [] = grind in
+    let finished = subst (λ remaining. alphabet.ByteAccumulator mapper bytes remaining output)
+        empty known.loop-character.invariant in
+    bytes-finish mapper bytes output finished chars encoded ∙
+        sym (conversion-map known.args.source known.args.target chars)
+
+pub bicameral-paragraph_at-returns : needs.bicameral-paragraph_at-returns-goal
+bicameral-paragraph_at-returns known = grind (get_elem?-eq-get_or known.args.cs.now 0)
+
+pub bicameral-dialogue_at-returns-then-is_dash : needs.bicameral-dialogue_at-returns-then-is_dash-goal
+bicameral-dialogue_at-returns-then-is_dash known = grind (get_elem?-eq-get_or known.args.cs.now 0)
+
+pub bicameral-dialogue_at-returns : needs.bicameral-dialogue_at-returns-goal
+bicameral-dialogue_at-returns known = grind (get_elem?-eq-get_or known.args.cs.now 0)
+
+pub bicameral-terminated_at-returns-then-k-j : needs.bicameral-terminated_at-returns-then-k-j-goal
+bicameral-terminated_at-returns-then-k-j known =
+    grind (get_elem?-eq-get_or known.args.cs.now 0, get_elem?-eq-get_or known.args.abbr.now false)
+
+pub bicameral-terminated_at-returns : needs.bicameral-terminated_at-returns-goal
+bicameral-terminated_at-returns known =
+    grind (get_elem?-eq-get_or known.args.cs.now 0, get_elem?-eq-get_or known.args.abbr.now false)
+
+pub bicameral-quoted_at-returns-then-is_quote : needs.bicameral-quoted_at-returns-then-is_quote-goal
+bicameral-quoted_at-returns-then-is_quote known = grind (get_elem?-eq-get_or known.args.cs.now 0)
+
+pub bicameral-quoted_at-returns : needs.bicameral-quoted_at-returns-goal
+bicameral-quoted_at-returns known = grind (get_elem?-eq-get_or known.args.cs.now 0)

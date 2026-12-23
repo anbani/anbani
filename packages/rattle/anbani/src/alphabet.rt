@@ -3,6 +3,7 @@ use crate::generated::alphabet::{SOURCE_INDEX, TABLES};
 
 ghost { use Rattle.anbani.specs.Alphabet as alphabet };
 ghost { from Rattle.core.specs.Text.Utf8 use Encodes, encode as utf8 };
+ghost { from Rattle.core.specs.Text.Characters use characters_of };
 
 #[total]
 fn find_in(source: usize, scalar: u32, entries: &[(usize, u32, usize)]) -> Option<usize>
@@ -70,6 +71,7 @@ pub(crate) fn convert_unicameral(text: &str, source: usize, target: usize) -> St
         (characters : List ℕ) → Encodes characters text.now
           → result ≡ alphabet.convert source target characters
     }
+    ensures by_chars { result ≡ alphabet.convert source target (characters_of text.now) }
 {
     let mut output = String::new();
     for character in text.chars() {
