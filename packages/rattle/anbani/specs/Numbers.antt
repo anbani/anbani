@@ -97,7 +97,7 @@ scale_limit (head ∷ _) = head.0 * 1000
 abbrev pub cardinal_part : (ℕ × Option (List ℕ)) → Bool → List ℕ
 cardinal_part part last = elim part.1 [
     None ↦ cardinal_below_1000 part.0
-    | Some stem ↦ scale_head part.0 stem ++ cond last i []
+    | Some stem ↦ cond last (scale_head part.0 stem ++ i) (scale_head part.0 stem)
 ]
 
 abbrev pub ends : List ℕ → List ℕ → Bool

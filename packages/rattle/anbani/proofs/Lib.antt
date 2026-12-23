@@ -20,7 +20,6 @@ use Rattle.anbani.specs.Numbers as numbers
 use Rattle.anbani.specs.Spell as spell
 from Rattle.core.specs.Numbers.Bits use of_little_endian
 from Rattle.core.specs.Text.Str use repeated, in_uppercase
-from Rattle.anbani.crate.contracts {𝓁} use numbers-roman-ADDITIVE-value
 from Rattle.anbani.specs.NumbersData use scales, roman
 use Rattle.anbani.crate.proofs.NumbersSupport as number_proof
 from Rattle.anbani.crate.contracts {𝓁} use numbers-cardinal-SCALES-value
@@ -28,6 +27,7 @@ from RattleGenerated.Prelude use not
 from Rattle.anbani.specs.LetterNumbersData use ten_thousand
 from RattleGenerated.Prelude use leb, ltb
 from Prim.Native.Nat use ◌/◌
+from RattleGenerated.Prelude use pos
 use Rattle.anbani.crate.proofs.LetterNumbersSupport as letter_proof
 from Rattle.anbani.crate.proofs.SharedSupport use last-model, lower-scalar, normalized-scalars, sum-add,
     sum-member, square-cap, pairs-cap
@@ -51,7 +51,7 @@ from Rattle.anbani.crate.contracts {𝓁} use generated-alphabet-TABLES-value, g
 from Rattle.core.contracts {𝓁} use str-RefStr-Value as Text
 from Rattle.core.specs.Text.Utf8 use encode, byte_at
 from native.List use take, get_or, get_elem?, get_elem?-eq-get_or, get_or-map, get_or-map_of_lt,
-    get_or-eq_default, get_or-drop, get_or-take, drop-eq-get_or-cons, length, length-map, drop, drop-take, map-drop, lengths, elements, length-append, drop_left, drop-drop, length-drop, take-suc, take-length, drop-length, set-eq-take-append-cons-drop
+    get_or-eq_default, get_or-drop, get_or-take, drop-eq-get_or-cons, length-take_of_le, length, length-map, drop, drop-take, map-drop, lengths, elements, length-append, drop_left, drop-drop, length-drop, take-suc, take-length, drop-length, set-eq-take-append-cons-drop
 from std.List use List, map, []
 from std.Option use Option, none, some
 from std.Logic use inl, inr
@@ -1967,10 +1967,16 @@ spell-read_word-returns known =
     let end : known.in_ok-end.field-0 ≡ offset + 4 = grind in
     let fits : offset + 4 ≤ length bytes = grind (end) in
     let shape : field ≡ drop offset (take (offset + 4) bytes) = grind (end) in
-    let a : get_or field 0 0 ≡ known.element-field.value = grind (get_elem?-eq-get_or field 0 {n = 0}) in
-    let b : get_or field 1 0 ≡ known.element-field-2.value = grind (get_elem?-eq-get_or field 0 {n = 1}) in
-    let c : get_or field 2 0 ≡ known.element-field-3.value = grind (get_elem?-eq-get_or field 0 {n = 2}) in
-    let d : get_or field 3 0 ≡ known.element-field-4.value = grind (get_elem?-eq-get_or field 0 {n = 3}) in
+    let width : length field ≡ 4 = omega (ap length shape, length-drop offset (take (offset + 4) bytes),
+        length-take_of_le (offset + 4) bytes fits) in
+    let a : get_or field 0 0 ≡ known.element-field.value =
+        cc only (known.element-field.is, get_elem?-eq-get_or field 0 {n = 0} (omega only width)) in
+    let b : get_or field 1 0 ≡ known.element-field-2.value =
+        cc only (known.element-field-2.is, get_elem?-eq-get_or field 0 {n = 1} (omega only width)) in
+    let c : get_or field 2 0 ≡ known.element-field-3.value =
+        cc only (known.element-field-3.is, get_elem?-eq-get_or field 0 {n = 2} (omega only width)) in
+    let d : get_or field 3 0 ≡ known.element-field-4.value =
+        cc only (known.element-field-4.is, get_elem?-eq-get_or field 0 {n = 3} (omega only width)) in
     let initial : offset + 0 ≡ offset = omega in
     let first = sym a ∙ ap (λ xs. get_or xs 0 0) shape ∙ window-at bytes offset 0 (omega) ∙
         ap (λ i. get_or bytes i 0) initial in
@@ -1993,8 +1999,10 @@ numbers-cardinal-render_part-returns known =
               | inr early ↦ absurd (grind (early.if-final_part.is, final.if-final_part-else-ordinal.is))
             ]
           | inr middle ↦ elim cardinal.not-then-ordinal.branch [
-              | inl plain ↦ grind (cardinal.value-is, middle.word-is, cardinal.scale_head-word.ensures.value, plain.if-ordinal.is)
-              | inr early ↦ grind (cardinal.value-is, middle.word-is, cardinal.scale_head-word.ensures.value, early.if-ordinal.is, early.if-final_part.is)
+              | inl plain ↦ grind (cardinal.value-is, middle.word-is, cardinal.scale_head-word.ensures.value,
+                    plain.if-ordinal.is, middle.if-final_part-else-ordinal.is)
+              | inr early ↦ grind (cardinal.value-is, middle.word-is, cardinal.scale_head-word.ensures.value,
+                    early.if-ordinal.is, early.if-final_part.is)
             ]
         ]
       | inr (inr (inl ordinal)) ↦ grind (ordinal.value-is, ordinal.in-None.is, ordinal.if-ordinal-in-None.is, ordinal.if-final_part-then-ordinal.is, ordinal.ordinal_below_1000.ensures.value)
@@ -2095,9 +2103,6 @@ numbers-ordinal-ordinal_digits-returns known m input =
         ap (λ n. numbers.decimal_from 20 n ++ numbers.ordinal_suffix) magnitude in
     grind (ordinal, missed, exact, input, known.if-n-eq1.is)
 
-roman-table-model : map code-row numbers-roman-ADDITIVE-value ≡ roman
-roman-table-model = refl
-
 pub numbers-roman-render-loop-value-preserved : needs.numbers-roman-render-loop-value-preserved-goal
 numbers-roman-render-loop-value-preserved known =
     let old = known.loop-value.rest in
@@ -2161,8 +2166,12 @@ numbers-roman-consume-returns known =
             let fuel : 4 - step ≡ 0 = omega (exhausted.loop-_repeat-test.is) in
             grind only fuel
         ] in
-    let ended = ap (λ pair. (count + pair.0, pair.1)) done in
-    grind (ended, known.loop-_repeat.invariant.1)
+    let accumulate : (ℕ × List ℕ) → ℕ × List ℕ = λ pair. (count + pair.0, pair.1) in
+    let ended = ap accumulate done in
+    let final_count : count + 0 ≡ count = omega in
+    let with_rest : ℕ → ℕ × List ℕ = λ n. (n, rest) in
+    let final : accumulate (0, rest) ≡ (count, rest) = ap with_rest final_count in
+    sym final ∙ sym ended ∙ known.loop-_repeat.invariant.1
 
 pub numbers-roman-encode_chars-loop-c-preserved : needs.numbers-roman-encode_chars-loop-c-preserved-goal
 numbers-roman-encode_chars-loop-c-preserved known =
@@ -2191,3 +2200,50 @@ numbers-roman-normalized-returns known chars encoded =
     let bytes : known.deref-3.result.now ≡ encode_all (letter_model.trim chars) =
         grind (known.deref-3.ensures.value, known.encode_chars.ensures.value, trimmed) in
     known.to_ascii_uppercase-upper.ensures.value ∙ ap in_uppercase bytes
+
+pub numbers-roman-from_roman-returns-else-read_upper : needs.numbers-roman-from_roman-returns-else-read_upper-goal
+numbers-roman-from_roman-returns-else-read_upper known chars encoded =
+    let upper = in_uppercase (encode_all (letter_model.trim chars)) in
+    let model = known.as_str.ensures.value ∙ known.normalized-upper.ensures.value chars encoded in
+    let missing : numbers.roman_read upper roman ≡ none =
+        sym (ap (λ bs. numbers.roman_read bs roman) model) ∙ sym known.read_upper-total.ensures.value ∙ known.in-None.is in
+    grind (missing, known.not_a_number.ensures.value)
+
+pub numbers-roman-from_roman-returns-then-not-eq : needs.numbers-roman-from_roman-returns-then-not-eq-goal
+numbers-roman-from_roman-returns-then-not-eq known chars encoded =
+    let upper = in_uppercase (encode_all (letter_model.trim chars)) in
+    let total = known.in-Some.field-0 in
+    let model = known.normalized-upper.ensures.value chars encoded in
+    let parsed : numbers.roman_read upper roman ≡ some total =
+        sym (ap (λ bs. numbers.roman_read bs roman) (known.as_str.ensures.value ∙ model)) ∙
+        sym known.read_upper-total.ensures.value ∙ known.in-Some.is in
+    let rejected : numbers.roman_decode (letter_model.trim chars) ≡ none =
+        elim known.after-if-total-eq0-2.branch [
+          | inl zero_value ↦ grind only (parsed, zero_value.if-total-eq0.is)
+          | inr wrong ↦
+            let input : wrong.from.result ≡ pos total = grind in
+            let canonical = wrong.in_ok-to_roman.field-0 in
+            let made : numbers.roman_encode total ≡ some canonical =
+                grind (wrong.to_roman.ensures.value total input, wrong.in_ok-to_roman.is) in
+            let mismatch : ¬ (upper ≡ canonical) =
+                grind (model, wrong.eq.ensures.value, wrong.if-not-eq.is, text_eq-eq canonical known.normalized-upper.result) in
+            let missed : morse.same upper canonical ≡ false =
+                grind only (mismatch, text_eq-eq upper canonical) in
+            grind only (parsed, made, missed)
+        ] in
+    grind (rejected, known.not_a_number-then-not-eq.ensures.value)
+
+pub numbers-roman-from_roman-returns : needs.numbers-roman-from_roman-returns-goal
+numbers-roman-from_roman-returns known chars encoded =
+    let upper = in_uppercase (encode_all (letter_model.trim chars)) in
+    let total = known.in-Some.field-0 in
+    let model = known.normalized-upper.ensures.value chars encoded in
+    let parsed : numbers.roman_read upper roman ≡ some total =
+        sym (ap (λ bs. numbers.roman_read bs roman) (known.as_str.ensures.value ∙ model)) ∙
+        sym known.read_upper-total.ensures.value ∙ known.in-Some.is in
+    let input : known.from.result ≡ pos total = grind in
+    let canonical = known.in_ok-to_roman.field-0 in
+    let made : numbers.roman_encode total ≡ some canonical = grind (known.to_roman.ensures.value total input, known.in_ok-to_roman.is) in
+    let equal : upper ≡ canonical = grind (model, known.eq.ensures.value, known.if-not-eq.is, text_eq-eq canonical known.normalized-upper.result) in
+    let matched = (text_eq-eq upper canonical).1 equal in
+    grind only (parsed, made, matched)

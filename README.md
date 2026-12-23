@@ -75,6 +75,7 @@ fn main() {
 The native Rattle library and Linux x86-64-v3 executable are available from [GitHub Releases](https://github.com/anbani/anbani/releases/tag/rattle-v4.0.1). Download the CLI archive, verify it against the release's `SHA256SUMS`, and extract it:
 
 ```sh
+sha256sum --ignore-missing -c SHA256SUMS
 tar -xzf anbani-rattle-v4.0.1-x86_64-v3-linux.tar.gz
 ./anbani-rattle-v4.0.1/anbani-rattle call core.convert "ანბანი" mkhedruli asomtavruli
 # "ႠႬႡႠႬႨ"

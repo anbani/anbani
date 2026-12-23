@@ -59,7 +59,9 @@ pub enum NumberError {
 pub type Error = NumberError;
 
 #[total]
-fn not_a_number<T>(text: &str, reason: &'static str) -> Result<T, Error> {
+fn not_a_number<T>(text: &str, reason: &'static str) -> Result<T, Error>
+    ensures { elim result [ Ok _ ↦ ⊥ | Err _ ↦ ⊤ ] }
+{
     Err(NumberError::NotANumber { text: text.into(), reason }.into())
 }
 

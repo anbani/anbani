@@ -36,6 +36,7 @@
     "Explicit legacy code-page and font decoding and keyboard layout repairs follow the canonical mapping tables.",
     "Georgian letter folding and syllable nucleus classification follow the canonical script positions and defined vowel inventory.",
     "Sample Style emits each input Unicode scalar separated and surrounded by the canonical Georgian paragraph separator.",
+    "The optional schema-1 spell pack reader decodes 32-bit words in little-endian order and checks memory-safe graph parsing and traversal.",
     "Mkhedruli Morse round-trip preserves every valid UTF-8 string, including Unicode escape tokens."
   ],
   "extended_operations": [
