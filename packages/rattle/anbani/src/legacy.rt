@@ -5,7 +5,6 @@ mod detect;
 pub use detect::{decode_auto, detect, Span};
 
 ghost { use Rattle.anbani.specs.Legacy as legacy };
-ghost { use Rattle.anbani.specs.LegacyData as data };
 ghost { from Rattle.core.specs.Text.Utf8 use Encodes };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

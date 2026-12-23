@@ -72,11 +72,11 @@ cardinal_below_1000 n =
     let h = n / 100 in
     cond (eqb h 0) (cardinal_below_100 (n % 100))
       (let stem = get_or hundreds (h - 1) [] in
-       cond (eqb (n % 100) 0) (stem ++ i) (stem ++ [32] ++ cardinal_below_100 (n % 100)))
+       cond (eqb (n % 100) 0) (stem ++ i) (stem ++ [ 32 ] ++ cardinal_below_100 (n % 100)))
 
 abbrev pub scale_head : ℕ → List ℕ → List ℕ
 scale_head multiplier stem =
-    cond (ltb 1 multiplier) (cardinal_below_1000 multiplier ++ [32] ++ stem) stem
+    cond (ltb 1 multiplier) (cardinal_below_1000 multiplier ++ [ 32 ] ++ stem) stem
 
 abbrev pub cardinal_from : ℕ → List (ℕ × List ℕ) → List ℕ
 cardinal_from n [] = cardinal_below_1000 n
@@ -85,7 +85,7 @@ cardinal_from n (scale ∷ rest) =
     let remainder = n % scale.0 in
     cond (eqb multiplier 0) (cardinal_from remainder rest)
       (scale_head multiplier scale.1 ++
-        cond (eqb remainder 0) i ([32] ++ cardinal_from remainder rest))
+        cond (eqb remainder 0) i ([ 32 ] ++ cardinal_from remainder rest))
 
 abbrev pub cardinal : ℕ → Bool → Option (List ℕ)
 cardinal magnitude negative =
@@ -120,7 +120,7 @@ ordinal_below_1000 n =
     cond (eqb h 0) (ordinal_below_100 (n % 100))
       (let stem = get_or hundreds (h - 1) [] in
        cond (eqb (n % 100) 0) (me ++ stem ++ e)
-         (stem ++ [32] ++ ordinal_below_100 (n % 100)))
+         (stem ++ [ 32 ] ++ ordinal_below_100 (n % 100)))
 
 abbrev pub without_spaces : List ℕ → List ℕ
 without_spaces [] = []
@@ -139,7 +139,7 @@ ordinal_from n (scale ∷ rest) =
     let remainder = n % scale.0 in
     cond (eqb multiplier 0) (ordinal_from remainder rest)
       (cond (eqb remainder 0) (ordinal_scale multiplier scale.1)
-        (scale_head multiplier scale.1 ++ [32] ++ ordinal_from remainder rest))
+        (scale_head multiplier scale.1 ++ [ 32 ] ++ ordinal_from remainder rest))
 
 abbrev pub ordinal : ℕ → Option (List ℕ)
 ordinal n =
@@ -148,7 +148,7 @@ ordinal n =
 abbrev pub decimal_from : ℕ → ℕ → List ℕ
 decimal_from zero _ = []
 decimal_from (suc fuel) n =
-    cond (ltb n 10) [48 + n] (decimal_from fuel (n / 10) ++ [48 + n % 10])
+    cond (ltb n 10) [ 48 + n ] (decimal_from fuel (n / 10) ++ [ 48 + n % 10 ])
 
 abbrev pub ordinal_digits : ℕ → Option (List ℕ)
 ordinal_digits n =
@@ -170,7 +170,7 @@ fraction numerator denominator =
     cond (leb 1 numerator && leb 2 denominator &&
           leb numerator 999999999999999999 && leb denominator 999999999999999999)
       (Some (cond (eqb numerator 1 && eqb denominator 2) half
-        (cardinal_from numerator scales ++ [32] ++ fraction_word denominator))) None
+        (cardinal_from numerator scales ++ [ 32 ] ++ fraction_word denominator))) None
 
 abbrev pub lari_words : ℕ → Bool → List ℕ
 lari_words magnitude negative =

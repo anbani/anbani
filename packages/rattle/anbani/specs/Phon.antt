@@ -2,10 +2,15 @@
 from RattleGenerated.Prelude use Bool, List, None, Option, Some, [], cond, eqb, false, leb, true, ℕ, ◌&&◌, ◌||◌, ◌∷◌
 from native.List use get_or
 use Rattle.anbani.specs.Alphabet as alphabet
-from Rattle.anbani.specs.AlphabetData use scalar_tables
+from Rattle.anbani.specs.AlphabetData use tables
+from Rattle.core.specs.Text.Characters use characters_of
 
 abbrev pub letter_row : ℕ → Bool
 letter_row row = leb row 42 || (leb 45 row && leb row 47)
+
+abbrev first : List ℕ → Option ℕ
+first [] = None
+first (c ∷ _) = Some c
 
 abbrev pub fold_in : ℕ → List ℕ → Option ℕ
 fold_in _ [] = None
@@ -13,11 +18,11 @@ fold_in c (script ∷ rest) =
     elim (alphabet.find script c) [
       None ↦ fold_in c rest
       | Some row ↦ cond (letter_row row)
-          (Some (get_or (get_or (get_or scalar_tables 1 []) row []) 0 c)) None
+          (first (characters_of (get_or (get_or tables 1 []) row []))) None
     ]
 
 abbrev pub fold : ℕ → Option ℕ
-fold c = fold_in c [1, 2, 3, 4]
+fold c = fold_in c [ 1, 2, 3, 4 ]
 
 abbrev pub nucleus : ℕ → Bool
 nucleus c = elim (fold c) [

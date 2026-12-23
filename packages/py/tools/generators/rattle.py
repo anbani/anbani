@@ -444,7 +444,7 @@ def numbers_spec_file(root: Path) -> dict[Path, bytes]:
                       f"{name.lower()} = [ " + ", ".join(bytes_list(word) for word in strings(name, count)) + " ]", ""])
     for name, source, rust_name, count in (("scales", cardinal, "SCALES", 5), ("roman", roman, "ADDITIVE", 13)):
         output.extend([f"abbrev pub {name} : List (ℕ × List ℕ)",
-                       f"{name} = [" + ", ".join(f"({value}, {bytes_list(word)})" for value, word in pairs(source, rust_name, count)) + "]", ""])
+                       f"{name} = [ " + ", ".join(f"({value}, {bytes_list(word)})" for value, word in pairs(source, rust_name, count)) + " ]", ""])
     return {NUMBERS_SPEC_OUT: "\n".join(output).encode("utf-8")}
 
 

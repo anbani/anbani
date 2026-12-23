@@ -5,7 +5,7 @@ use super::{fold, not_a_number, NumberError};
 use super::Error;
 
 ghost { use Rattle.anbani.specs.Numbers as numbers };
-ghost { use Rattle.anbani.specs.NumbersData as data };
+ghost { use Rattle.anbani.specs.NumbersData as numeral_data };
 
 /// The largest magnitude written in words: 10^18 − 1 (999 კვადრილიონ …).
 pub const MAX: i64 = 999_999_999_999_999_999;
@@ -116,7 +116,7 @@ pub(crate) fn scale_head(multiplier: u16, stem: &str) -> String
 #[total]
 fn positive_words(n: u64) -> String
     requires { 1 ≤ n × n ≤ 999999999999999999 }
-    ensures { result ≡ numbers.cardinal_from n data.scales }
+    ensures { result ≡ numbers.cardinal_from n numeral_data.scales }
 {
     let parts = parts(n);
     let last = parts.len().saturating_sub(1);
