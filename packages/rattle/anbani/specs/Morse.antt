@@ -79,7 +79,7 @@ split_from [] [] = []
 split_from token [] = [ token ]
 split_from token (c ∷ rest) =
     cond (is_space c)
-        (elim token [ [] ↦ split_from [] rest | _ ↦ token ∷ split_from [] rest ])
+        (elim token [ [] ↦ split_from [] rest | b ∷ more ↦ (b ∷ more) ∷ split_from [] rest ])
         (split_from (token ++ utf8 c) rest)
 
 abbrev pub split : List ℕ → List (List ℕ)
