@@ -3,6 +3,7 @@ load(":ngram_deps.bzl", "NGRAM_DEPS")
 
 rattle_library(
     name = "anbani",
+    const_eval = True,
     deps = ["@rattle//library/std", "//anbani/ngram_engine:anbani_ngram_engine"] + NGRAM_DEPS,
     visibility = ["//visibility:public"],
 )
