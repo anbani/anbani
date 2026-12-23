@@ -154,7 +154,7 @@ abbrev pub render_parts : Bool → List (ℕ × Option (List ℕ)) → List ℕ
 render_parts _ [] = []
 render_parts ordinal (part ∷ rest) =
     cond (eqb (length rest) 0) (render_one ordinal part true)
-        (render_one ordinal part false ++ [ 32 ] ++ render_parts ordinal rest)
+        ((render_one ordinal part false ++ [ 32 ]) ++ render_parts ordinal rest)
 
 abbrev pub cardinal_from : ℕ → List (ℕ × List ℕ) → List ℕ
 cardinal_from n rows = cond (eqb n 0) (cardinal_below_1000 0) (render_parts false (parts_from n rows))

@@ -28,8 +28,8 @@ use Rattle.anbani.specs.Normalize as normalization
 use Rattle.anbani.specs.Phon as phon
 use Rattle.anbani.specs.Art as art
 from Rattle.anbani.crate.given {𝓁} use numbers-cardinal-parts-given, numbers-cardinal-positive_words-given,
-    numbers-date-impl-Date-weekday-given, numbers-roman-to_roman-given,
-    numbers-roman-consume-given, numbers-roman-encode_chars-given, numbers-roman-from_roman-given
+    numbers-date-impl-Date-weekday-given, numbers-roman-render-given,
+    numbers-roman-consume-given, numbers-roman-encode_chars-given, numbers-roman-read_upper-given
 use Rattle.anbani.specs.Numbers as numbers
 from Rattle.anbani.specs.NumbersData use scales, roman
 from Prim.Native.Nat use ◌%◌, ◌/◌
@@ -412,12 +412,12 @@ numbers-date-impl-Date-weekday = record {
 abbrev pub numbers-ordinal-decimal_digits-size : ℕ → ℕ → ℕ
 numbers-ordinal-decimal_digits-size _ fuel = fuel
 
-abbrev pub numbers-roman-to_roman : numbers-roman-to_roman-given
-numbers-roman-to_roman = record {
+abbrev pub numbers-roman-render : numbers-roman-render-given
+numbers-roman-render = record {
     loop-value = λ now.
         let rows = map (λ row. (row.0, row.1.now)) now.value-iterator in
         numbers.roman_valid_rows rows ×
-        (now.out ++ numbers.roman_from now.rest rows ≡ numbers.roman_from now.rest-initial roman);
+        (now.out ++ numbers.roman_from now.rest rows ≡ numbers.roman_from now.args.n roman);
 }
 
 abbrev pub numbers-roman-consume : numbers-roman-consume-given
@@ -433,10 +433,10 @@ numbers-roman-encode_chars = record {
     loop-c = λ now. now.out ++ encode_all now.c-iterator ≡ encode_all now.args.chars.now;
 }
 
-abbrev pub numbers-roman-from_roman : numbers-roman-from_roman-given
-numbers-roman-from_roman = record {
+abbrev pub numbers-roman-read_upper : numbers-roman-read_upper-given
+numbers-roman-read_upper = record {
     loop-value = λ now.
         let rows = map (λ row. (row.0, row.1.now)) now.value-iterator in
         (now.total + 4 * numbers.roman_sum rows ≤ 4 * numbers.roman_sum roman) ×
-        (numbers.roman_add now.total (numbers.roman_read now.rest.now rows) ≡ numbers.roman_read now.upper roman);
+        (numbers.roman_add now.total (numbers.roman_read now.rest.now rows) ≡ numbers.roman_read now.args.upper.now roman);
 }

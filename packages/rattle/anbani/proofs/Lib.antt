@@ -1,5 +1,5 @@
 from RattleGenerated.Prelude use ThisTarget, Bool, bit_or, cond, true, false, eqb, ◌&&◌
-from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌%◌, ◌*◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌%◌, ◌*◌, ◌<◌, ◌≤◌, ◌^◌
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 use Rattle.anbani.crate.needs {𝓁} as needs
@@ -17,12 +17,16 @@ use Rattle.anbani.specs.Normalize as normalization
 use Rattle.anbani.specs.Art as art
 use Rattle.anbani.specs.Phon as phon
 use Rattle.anbani.specs.Numbers as numbers
+use Rattle.anbani.specs.Spell as spell
+from Rattle.core.specs.Numbers.Bits use of_little_endian
+from Rattle.core.specs.Text.Str use repeated, in_uppercase
+from Rattle.anbani.crate.contracts {𝓁} use numbers-roman-ADDITIVE-value
 from Rattle.anbani.specs.NumbersData use scales, roman
 use Rattle.anbani.crate.proofs.NumbersSupport as number_proof
 from Rattle.anbani.crate.contracts {𝓁} use numbers-cardinal-SCALES-value
 from RattleGenerated.Prelude use not
 from Rattle.anbani.specs.LetterNumbersData use ten_thousand
-from RattleGenerated.Prelude use leb
+from RattleGenerated.Prelude use leb, ltb
 from Prim.Native.Nat use ◌/◌
 use Rattle.anbani.crate.proofs.LetterNumbersSupport as letter_proof
 from Rattle.anbani.crate.proofs.SharedSupport use last-model, lower-scalar, normalized-scalars, sum-add,
@@ -47,7 +51,7 @@ from Rattle.anbani.crate.contracts {𝓁} use generated-alphabet-TABLES-value, g
 from Rattle.core.contracts {𝓁} use str-RefStr-Value as Text
 from Rattle.core.specs.Text.Utf8 use encode, byte_at
 from native.List use take, get_or, get_elem?, get_elem?-eq-get_or, get_or-map, get_or-map_of_lt,
-    get_or-eq_default, drop-eq-get_or-cons, length, length-map, drop, drop-take, map-drop, lengths, elements, length-append, drop_left, drop-drop, length-drop, take-suc, take-length, drop-length, set-eq-take-append-cons-drop
+    get_or-eq_default, get_or-drop, get_or-take, drop-eq-get_or-cons, length, length-map, drop, drop-take, map-drop, lengths, elements, length-append, drop_left, drop-drop, length-drop, take-suc, take-length, drop-length, set-eq-take-append-cons-drop
 from std.List use List, map, []
 from std.Option use Option, none, some
 from std.Logic use inl, inr
@@ -1934,8 +1938,256 @@ pub numbers-cardinal-positive_words-returns : needs.numbers-cardinal-positive_wo
 numbers-cardinal-positive_words-returns known =
     let output = known.loop-index.out in
     let parts = known.parts-parts.result in
+    let exhausted : length parts ≤ known.loop-index.index =
+        grind only (known.len-2.ensures.value, known.loop-index-test.is) in
     let empty : drop known.loop-index.index parts ≡ [] =
-        grind (length-drop known.loop-index.index parts, known.loop-index-test.is) in
+        grind only (length-drop known.loop-index.index parts, exhausted) in
     sym (append-nil output) ∙
         ap (λ remaining. output ++ numbers.render_parts known.args.ordinal remaining) (sym empty) ∙
         known.loop-index.invariant.1
+
+pub normalize-append_clean-returns-then-invisible : needs.normalize-append_clean-returns-then-invisible-goal
+normalize-append_clean-returns-then-invisible known =
+    let clean : normalization.clean_char known.args.search known.args.c ≡ [] =
+        grind only (known.if-c-eq160.is, known.if-c-eq8239.is, known.if-c-eq8217.is,
+            known.if-c-eq700.is, known.if-c-eq96.is, known.if-c-eq180.is, known.if-c-eq699.is,
+            known.invisible.ensures.value, known.if-invisible.is) in
+    known.end-output ∙ sym (append-nil known.args.output.old) ∙ ap (λ bytes. known.args.output.old ++ bytes) (sym clean)
+
+window-at : (bytes : List ℕ) (offset index : ℕ) → index < 4 →
+    get_or (drop offset (take (offset + 4) bytes)) index 0 ≡ get_or bytes (offset + index) 0
+window-at bytes offset index fits =
+    get_or-drop offset (take (offset + 4) bytes) index 0 ∙ get_or-take (offset + 4) bytes (offset + index) 0 (omega)
+
+pub spell-read_word-returns : needs.spell-read_word-returns-goal
+spell-read_word-returns known =
+    let bytes = known.args.bytes.now in
+    let offset = known.args.offset in
+    let field = known.in_ok-field.field-0.now in
+    let end : known.in_ok-end.field-0 ≡ offset + 4 = grind in
+    let fits : offset + 4 ≤ length bytes = grind (end) in
+    let shape : field ≡ drop offset (take (offset + 4) bytes) = grind (end) in
+    let a : get_or field 0 0 ≡ known.element-field.value = grind (get_elem?-eq-get_or field 0 {n = 0}) in
+    let b : get_or field 1 0 ≡ known.element-field-2.value = grind (get_elem?-eq-get_or field 0 {n = 1}) in
+    let c : get_or field 2 0 ≡ known.element-field-3.value = grind (get_elem?-eq-get_or field 0 {n = 2}) in
+    let d : get_or field 3 0 ≡ known.element-field-4.value = grind (get_elem?-eq-get_or field 0 {n = 3}) in
+    let initial : offset + 0 ≡ offset = omega in
+    let first = sym a ∙ ap (λ xs. get_or xs 0 0) shape ∙ window-at bytes offset 0 (omega) ∙
+        ap (λ i. get_or bytes i 0) initial in
+    let second = sym b ∙ ap (λ xs. get_or xs 1 0) shape ∙ window-at bytes offset 1 (omega) in
+    let third = sym c ∙ ap (λ xs. get_or xs 2 0) shape ∙ window-at bytes offset 2 (omega) in
+    let fourth = sym d ∙ ap (λ xs. get_or xs 3 0) shape ∙ window-at bytes offset 3 (omega) in
+    let sum : known.from_le_bytes.result ≡ get_or bytes offset 0 + 256 * get_or bytes (offset + 1) 0 +
+        65536 * get_or bytes (offset + 2) 0 + 16777216 * get_or bytes (offset + 3) 0 =
+        omega (known.from_le_bytes.ensures.value.0, first, second, third, fourth) in
+    grind only (fits, sum)
+
+pub numbers-cardinal-render_part-returns : needs.numbers-cardinal-render_part-returns-goal
+numbers-cardinal-render_part-returns known =
+    elim known.after-match-stem.branch [
+      | inl ordinal ↦ grind (ordinal.value-is, ordinal.in-Some.is, ordinal.if-ordinal.is, ordinal.if-final_part.is, ordinal.ordinal_scale.ensures.value)
+      | inr (inl cardinal) ↦
+        elim cardinal.if-final_part-else-ordinal.branch [
+          | inl final ↦ elim cardinal.not-then-ordinal.branch [
+              | inl plain ↦ grind (cardinal.value-is, final.word-is, final.push.ensures.value, cardinal.scale_head-word.ensures.value, plain.if-ordinal.is)
+              | inr early ↦ absurd (grind (early.if-final_part.is, final.if-final_part-else-ordinal.is))
+            ]
+          | inr middle ↦ elim cardinal.not-then-ordinal.branch [
+              | inl plain ↦ grind (cardinal.value-is, middle.word-is, cardinal.scale_head-word.ensures.value, plain.if-ordinal.is)
+              | inr early ↦ grind (cardinal.value-is, middle.word-is, cardinal.scale_head-word.ensures.value, early.if-ordinal.is, early.if-final_part.is)
+            ]
+        ]
+      | inr (inr (inl ordinal)) ↦ grind (ordinal.value-is, ordinal.in-None.is, ordinal.if-ordinal-in-None.is, ordinal.if-final_part-then-ordinal.is, ordinal.ordinal_below_1000.ensures.value)
+      | inr (inr (inr cardinal)) ↦ elim cardinal.not-then-ordinal-in-None.branch [
+          | inl plain ↦ grind (cardinal.value-is, cardinal.in-None.is, cardinal.below_1000.ensures.value, plain.if-ordinal-in-None.is)
+          | inr early ↦ grind (cardinal.value-is, cardinal.in-None.is, cardinal.below_1000.ensures.value, early.if-ordinal-in-None.is, early.if-final_part-then-ordinal.is)
+        ]
+    ]
+
+pub numbers-cardinal-positive_words-loop-index-preserved : needs.numbers-cardinal-positive_words-loop-index-preserved-goal
+numbers-cardinal-positive_words-loop-index-preserved known =
+    let parts = known.parts-parts.result in
+    let index = known.loop-index.index in
+    let output = known.loop-index.out in
+    let item = known.element-value.value in
+    let ordinal = known.args.ordinal in
+    let tail = drop (suc index) parts in
+    let final = eqb (length tail) 0 in
+    let picked : get_elem? parts index ≡ some item = grind in
+    let shape = drop_at parts index picked in
+    let below : index < length parts = omega (known.len-2.ensures.value, known.loop-index-test.is) in
+    let is_final : known.final_part.result ≡ final =
+        grind only (known.final_part.is, known.saturating_sub-last.ensures.value, known.len.ensures.value, length-drop (suc index) parts, below) in
+    let word = numbers.render_one ordinal item final in
+    let sep = cond final [] [ 32 ] in
+    let made : known.borrow-push_str.new ≡ output ++ word =
+        grind (known.render_part.ensures.value, known.push_str.ensures.value, known.deref-2.ensures.value, is_final) in
+    let actual : known.if-not-final_part.out ≡ output ++ (word ++ sep) =
+        elim known.if-not-final_part.branch [
+          | inl middle ↦
+            let space : sep ≡ [ 32 ] = grind (is_final, middle.if-not-final_part.is) in
+            middle.out-is ∙ middle.push.ensures.value ∙ ap (λ bs. bs ++ encode 32) made ∙
+                append_assoc output word [ 32 ] ∙ ap (λ bs. output ++ (word ++ bs)) (sym space)
+          | inr last ↦
+            let no_space : sep ≡ [] = grind (is_final, last.if-not-final_part.is) in
+            last.out-is ∙ made ∙ ap (λ bs. output ++ bs) (sym (append-nil word) ∙ ap (λ bs. word ++ bs) (sym no_space))
+        ] in
+    let rest = numbers.render_parts ordinal tail in
+    let emitted = ap (numbers.render_parts ordinal) shape ∙ number_proof.render-head ordinal item tail in
+    let advance : (index + 1) % address_space known.target ≡ suc index =
+        mod-eq_of_lt (omega only (known.loop-index-test.is, known.len-2.range)) ∙ (omega) in
+    (known.loop-index.invariant.0,
+      ap (λ i. known.if-not-final_part.out ++ numbers.render_parts ordinal (drop i parts)) advance ∙
+        ap (λ bs. bs ++ rest) actual ∙ append_assoc output (word ++ sep) rest ∙
+        ap (λ bs. output ++ bs) (sym emitted) ∙ known.loop-index.invariant.1)
+
+pub numbers-ordinal-strip_suffix_exact-returns-in-Some : needs.numbers-ordinal-strip_suffix_exact-returns-in-Some-goal
+numbers-ordinal-strip_suffix_exact-returns-in-Some known =
+    let text = known.args.text.now in
+    let suffix = known.args.suffix.now in
+    let matched : drop (length text - length suffix) text ≡ suffix = grind in
+    let fits : length suffix ≤ length text = omega (ap length matched, length-drop (length text - length suffix) text) in
+    let yes_match = (text_eq-eq (drop (length text - length suffix) text) suffix).1 matched in
+    let cut : known.in-Some.field-0.now ≡ take (length text - length suffix) text = grind in
+    grind only (fits, yes_match, cut)
+
+pub numbers-ordinal-strip_suffix_exact-returns : needs.numbers-ordinal-strip_suffix_exact-returns-goal
+numbers-ordinal-strip_suffix_exact-returns known =
+    let text = known.args.text.now in
+    let suffix = known.args.suffix.now in
+    let mismatch : ¬ (drop (length text - length suffix) text ≡ suffix) = grind in
+    let no_match : morse.same (drop (length text - length suffix) text) suffix ≡ false =
+        grind only (mismatch, text_eq-eq (drop (length text - length suffix) text) suffix) in
+    grind only no_match
+
+pub numbers-ordinal-ordinal_scale-returns-then-eq : needs.numbers-ordinal-ordinal_scale-returns-then-eq-goal
+numbers-ordinal-ordinal_scale-returns-then-eq known =
+    let multiplier = known.args.multiplier in
+    let stem = known.args.stem.now in
+    let joined = cond (ltb 1 multiplier) (numbers.cardinal_below_1000_style multiplier false) [] in
+    let join_model : known.if-multiplier-gt1.joined ≡ joined =
+        elim known.if-multiplier-gt1.branch [
+          | inl multiple ↦ grind (multiple.joined-is, multiple.below_1000_style-joined.ensures.value, multiple.if-multiplier-gt1.is)
+          | inr single ↦ grind (single.joined-is, single.new-joined.ensures.value, single.if-multiplier-gt1.is)
+        ] in
+    let initial : known.from-output.result ≡ numbers.me = grind in
+    let word : known.borrow-push_str.new ≡ numbers.me ++ joined =
+        grind (known.push_str.ensures.value, known.deref.ensures.value, initial, join_model) in
+    let exact = known.push.ensures.value ∙
+        ap (λ bs. bs ++ encode 4308) known.push_str-then-eq.ensures.value ∙
+        ap (λ bs. (bs ++ stem) ++ encode 4308) word in
+    let grouped = append_assoc (numbers.me ++ joined) stem (encode 4308) ∙
+        append_assoc numbers.me joined (stem ++ encode 4308) in
+    grind (exact, grouped, known.eq.ensures.value, known.if-eq.is, text_eq-eq stem numbers.thousand)
+
+pub numbers-ordinal-ordinal_digits-returns : needs.numbers-ordinal-ordinal_digits-returns-goal
+numbers-ordinal-ordinal_digits-returns known m input =
+    let word = known.in_ok-word.field-0 in
+    let modeled = known.ordinal_words-word.ensures.value m input in
+    let ordinal : numbers.ordinal m ≡ some word = grind (modeled, known.in_ok-word.is) in
+    let mismatch : ¬ (take (length numbers.me) word ≡ numbers.me) =
+        grind (known.starts_with.ensures.value, known.if-starts_with.is, known.deref.ensures.value) in
+    let missed : morse.prefix numbers.me word ≡ false =
+        grind only (mismatch, text_eq-eq numbers.me (take (length numbers.me) word)) in
+    let magnitude : known.unsigned_abs.result ≡ m = grind (input, known.unsigned_abs.ensures.value) in
+    let exact = known.push_str-2.ensures.value ∙
+        ap (λ bs. bs ++ numbers.ordinal_suffix) known.decimal_digits-digits.ensures.value ∙
+        ap (λ n. numbers.decimal_from 20 n ++ numbers.ordinal_suffix) magnitude in
+    grind (ordinal, missed, exact, input, known.if-n-eq1.is)
+
+roman-table-model : map code-row numbers-roman-ADDITIVE-value ≡ roman
+roman-table-model = refl
+
+pub numbers-roman-render-loop-value-preserved : needs.numbers-roman-render-loop-value-preserved-goal
+numbers-roman-render-loop-value-preserved known =
+    let old = known.loop-value.rest in
+    let output = known.loop-value.out in
+    let row = known.in-Some.field-0.now in
+    let tail = map code-row known.borrow-next.new in
+    let selected : known.loop-value.value-iterator ≡ row ∷ known.borrow-next.new = grind in
+    let shape = ap (map code-row) selected in
+    let validity = subst numbers.roman_valid_rows shape known.loop-value.invariant.0 in
+    let chunk = repeated (old / row.0) row.1.now in
+    let remaining = numbers.roman_from known.rest.result tail in
+    let emitted : numbers.roman_from old (map code-row known.loop-value.value-iterator) ≡ chunk ++ remaining =
+        grind only (shape, known.rest.is) in
+    let actual : known.borrow-push_str.new ≡ output ++ chunk =
+        grind (known.push_str.ensures.value, known.deref.ensures.value, known.repeat.ensures.value, known.from.ensures.value, known.count.is) in
+    (validity.1,
+      ap (λ bs. bs ++ remaining) actual ∙ append_assoc output chunk remaining ∙
+        ap (λ bytes. output ++ bytes) (sym emitted) ∙ known.loop-value.invariant.1)
+
+pub numbers-roman-render-returns : needs.numbers-roman-render-returns-goal
+numbers-roman-render-returns known =
+    let output = known.loop-value.out in
+    let empty : known.loop-value.value-iterator ≡ [] = grind in
+    sym (append-nil output) ∙ ap (λ rows. output ++ numbers.roman_from known.loop-value.rest (map code-row rows)) (sym empty) ∙
+        known.loop-value.invariant.1
+
+pub numbers-roman-consume-loop-_repeat-preserved : needs.numbers-roman-consume-loop-_repeat-preserved-goal
+numbers-roman-consume-loop-_repeat-preserved known =
+    let step = known.loop-_repeat._repeat in
+    let count = known.loop-_repeat.count in
+    let before = known.loop-_repeat.rest.now in
+    let after = known.in-Some.field-0.now in
+    let symbol = known.args.symbol.now in
+    let fuel = 4 - (step + 1) in
+    let count_fuel : 4 - step ≡ suc fuel = omega in
+    let matched : take (length symbol) before ≡ symbol = grind in
+    let hit = (text_eq-eq symbol (take (length symbol) before)).1 (sym matched) in
+    let cut : after ≡ drop (length symbol) before = grind in
+    let later = numbers.roman_consume fuel after symbol in
+    let consumed : numbers.roman_consume (4 - step) before symbol ≡ (1 + later.0, later.1) =
+        ap (λ n. numbers.roman_consume n before symbol) count_fuel ∙ grind only (hit, cut) in
+    let advance : (step + 1) % (2 ^ 16) ≡ step + 1 = mod-eq_of_lt (omega only known.loop-_repeat-test.is) in
+    (omega (known.loop-_repeat.invariant.0, known.count.is, advance),
+      grind (known.loop-_repeat.invariant.1, known.count.is, advance, consumed))
+
+pub numbers-roman-consume-returns : needs.numbers-roman-consume-returns-goal
+numbers-roman-consume-returns known =
+    let step = known.loop-_repeat._repeat in
+    let count = known.loop-_repeat.count in
+    let rest = known.loop-_repeat.rest.now in
+    let symbol = known.args.symbol.now in
+    let done : numbers.roman_consume (4 - step) rest symbol ≡ (0, rest) =
+        elim known.after-loop-_repeat.branch [
+          | inl stopped ↦
+            let mismatch : ¬ (take (length symbol) rest ≡ symbol) = grind in
+            let missed : morse.prefix symbol rest ≡ false =
+                grind only (mismatch, text_eq-eq symbol (take (length symbol) rest)) in
+            let fuel : 4 - step ≡ suc (4 - (step + 1)) = omega (stopped.loop-_repeat-test.is) in
+            grind only (missed, fuel)
+          | inr exhausted ↦
+            let fuel : 4 - step ≡ 0 = omega (exhausted.loop-_repeat-test.is) in
+            grind only fuel
+        ] in
+    let ended = ap (λ pair. (count + pair.0, pair.1)) done in
+    grind (ended, known.loop-_repeat.invariant.1)
+
+pub numbers-roman-encode_chars-loop-c-preserved : needs.numbers-roman-encode_chars-loop-c-preserved-goal
+numbers-roman-encode_chars-loop-c-preserved known =
+    let before = known.loop-c.c-iterator in
+    let after = known.borrow-next.new in
+    let output = known.loop-c.out in
+    let c = known.in-Some.field-0.now in
+    let shape : before ≡ c ∷ after = grind in
+    ap (λ bytes. bytes ++ encode_all after) known.push.ensures.value ∙
+        append_assoc output (encode c) (encode_all after) ∙
+        ap (λ cs. output ++ encode_all cs) (sym shape) ∙ known.loop-c.invariant
+
+pub numbers-roman-encode_chars-returns : needs.numbers-roman-encode_chars-returns-goal
+numbers-roman-encode_chars-returns known =
+    let output = known.loop-c.out in
+    let empty : known.loop-c.c-iterator ≡ [] = grind in
+    sym (append-nil output) ∙ ap (λ cs. output ++ encode_all cs) (sym empty) ∙ known.loop-c.invariant
+
+pub numbers-roman-normalized-returns : needs.numbers-roman-normalized-returns-goal
+numbers-roman-normalized-returns known chars encoded =
+    let model = ap characters_of encoded.1 ∙ characters_back chars encoded.0 in
+    let leading : known.index-remaining.result.now ≡ letter_model.trim_front chars =
+        grind (model, known.trim_front-start.ensures, known.index-remaining.ensures.value) in
+    let trimmed : known.index.result.now ≡ letter_model.trim chars =
+        grind (leading, known.trim_back-end.ensures, known.index.ensures.value) in
+    let bytes : known.deref-3.result.now ≡ encode_all (letter_model.trim chars) =
+        grind (known.deref-3.ensures.value, known.encode_chars.ensures.value, trimmed) in
+    known.to_ascii_uppercase-upper.ensures.value ∙ ap in_uppercase bytes

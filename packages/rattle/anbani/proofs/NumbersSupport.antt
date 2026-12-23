@@ -1,8 +1,10 @@
 -- Finite scale-table and calendar arithmetic used by the native numeral loops.
-from RattleGenerated.Prelude use List, ℕ, [], ◌≡◌, ◌≤◌, ◌<◌, ◌*◌
+from RattleGenerated.Prelude use List, ℕ, [], Bool, true, cond, eqb, ◌≡◌, ◌≤◌, ◌<◌, ◌*◌, ◌+◌, ◌++◌, ◌∷◌
 from Prim.Native.Nat use zero, suc
-from native.List use get_or, drop
-from std.Path use refl
+from native.List use get_or, drop, length
+from std.Path use refl, ap, sym, ◌∙◌
+from std.Option use Option, some, none
+from std.List use append-nil
 from Rattle.anbani.specs.NumbersData use scales
 use Rattle.anbani.specs.Numbers as numbers
 
@@ -16,3 +18,18 @@ scale-facts (suc (suc zero)) _ = (omega, refl, refl)
 scale-facts (suc (suc (suc zero))) _ = (omega, refl, refl)
 scale-facts (suc (suc (suc (suc zero)))) _ = (omega, refl, refl)
 scale-facts (suc (suc (suc (suc (suc more))))) bound = absurd (omega only bound)
+
+
+pub roman-add-assoc : (a b : ℕ) (result : Option ℕ) →
+    numbers.roman_add a (numbers.roman_add b result) ≡ numbers.roman_add (a + b) result
+roman-add-assoc _ _ none = refl
+roman-add-assoc a b (some c) = ap some (omega)
+
+pub render-head : (ordinal : Bool) (part : ℕ × Option (List ℕ)) (rest : List (ℕ × Option (List ℕ))) →
+    let final = eqb (length rest) 0 in
+    numbers.render_parts ordinal (part ∷ rest) ≡
+        (numbers.render_one ordinal part final ++ cond final [] [ 32 ]) ++ numbers.render_parts ordinal rest
+render-head ordinal part [] =
+    let word = numbers.render_one ordinal part true in
+    sym (append-nil (word ++ []) ∙ append-nil word)
+render-head _ _ (_ ∷ _) = refl

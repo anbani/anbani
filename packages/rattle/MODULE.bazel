@@ -1,4 +1,4 @@
-module(name = "anbani", version = "4.0.0")
+module(name = "anbani", version = "4.0.1")
 
 bazel_dep(name = "rattle")
 local_path_override(

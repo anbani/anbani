@@ -1,6 +1,6 @@
 # Anbani · ანბანი
 
-**Georgian alphabet and language toolkit for JavaScript, Python and Rust.**
+**Georgian alphabet and language toolkit for JavaScript, Python, Rust and Rattle.**
 
 [![CI](https://github.com/anbani/anbani/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/anbani/anbani/actions/workflows/ci.yml) [![npm: anbani](https://img.shields.io/npm/v/anbani?logo=npm&label=JavaScript&color=CB3837)](https://www.npmjs.com/package/anbani) [![PyPI: anbani](https://img.shields.io/pypi/v/anbani?logo=pypi&label=Python&color=3775A9)](https://pypi.org/project/anbani/) [![crates.io: anbani-cli](https://img.shields.io/crates/v/anbani-cli?logo=rust&label=Rust%20CLI&color=CE422B)](https://crates.io/crates/anbani-cli) [![npm: TextArt](https://img.shields.io/npm/v/anbani-textart?logo=npm&label=TextArt&color=CB3837)](https://www.npmjs.com/package/anbani-textart) [![GPL-3.0 family](https://img.shields.io/badge/license-GPLv3-5b6770)](#licences)
 
@@ -70,6 +70,18 @@ fn main() {
 }
 ```
 
+### Rattle library and CLI
+
+The native Rattle library and Linux x86-64-v3 executable are available from [GitHub Releases](https://github.com/anbani/anbani/releases/tag/rattle-v4.0.1). Download the CLI archive, verify it against the release's `SHA256SUMS`, and extract it:
+
+```sh
+tar -xzf anbani-rattle-v4.0.1-x86_64-v3-linux.tar.gz
+./anbani-rattle-v4.0.1/anbani-rattle call core.convert "ანბანი" mkhedruli asomtavruli
+# "ႠႬႡႠႬႨ"
+```
+
+The [Rattle package guide](packages/rattle) explains how to import the downloadable Bazel source module, use the pinned compiler and inspect the AnTT proof report.
+
 ### TextArt
 
 Render Georgian letters using expressive terminal-friendly fonts.
@@ -98,6 +110,7 @@ The JavaScript and Python packages are pure implementations with no required nat
 | [TextArt · `anbani-textart`](https://www.npmjs.com/package/anbani-textart) | `npm install anbani-textart` | [TextArt API](packages/js/textart) |
 | [Rust core · `anbani-core`](https://crates.io/crates/anbani-core) | `cargo add anbani-core` | [Rust workspace](packages/rs) |
 | [Rust CLI · `anbani-cli`](https://crates.io/crates/anbani-cli) | `cargo install anbani-cli --locked` | [CLI commands](packages/rs#cli) |
+| [Rattle · `anbani-rattle`](https://github.com/anbani/anbani/releases/tag/rattle-v4.0.1) | GitHub release source and Linux CLI archives | [Rattle API and build guide](packages/rattle) |
 
 Other published Rust crates are [`anbani-api`](https://crates.io/crates/anbani-api), [`anbani-spell`](https://crates.io/crates/anbani-spell), [`anbani-tui`](https://crates.io/crates/anbani-tui) and [`anbani-mcp`](https://crates.io/crates/anbani-mcp).
 
@@ -105,9 +118,9 @@ Additional Rust bindings are available as source packages: [Python](packages/py/
 
 ## Development
 
-The monorepo keeps JavaScript, Python and Rust in `packages/`. Canonical data, shared test vectors and documentation live in [`common/`](common).
+The monorepo keeps JavaScript, Python, Rust and Rattle in `packages/`. Canonical data, shared test vectors and documentation live in [`common/`](common).
 
-Requires Python 3.12+, Node and the Rust toolchain pinned in [`packages/rs/rust-toolchain.toml`](packages/rs/rust-toolchain.toml).
+The shared development checks use Python 3.12+, Node and the Rust toolchain pinned in [`packages/rs/rust-toolchain.toml`](packages/rs/rust-toolchain.toml). The [Rattle build guide](packages/rattle#build-and-verification) specifies its separate pinned compiler and Bazel toolchain.
 
 ```sh
 npm --prefix packages/js ci
@@ -122,4 +135,4 @@ make -f .github/Makefile check
 
 ## Licences
 
-JavaScript `anbani` is GPL-3.0-only. Python, Rust and TextArt use GPL-3.0-or-later in the current source. Third-party data retains its own licences. See [LICENSE](LICENSE), [SOURCES.md](common/docs/SOURCES.md) and each package's NOTICE.
+JavaScript `anbani` is GPL-3.0-only. Python, Rust and TextArt use GPL-3.0-or-later in the current source. Rattle distributions include the Anbani GPL-3.0 license and upstream Rattle runtime notices. Third-party data retains its own licences. See [LICENSE](LICENSE), [SOURCES.md](common/docs/SOURCES.md) and each package's NOTICE.

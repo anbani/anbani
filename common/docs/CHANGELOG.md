@@ -2,6 +2,16 @@
 
 Per-package history before 4.0 is in each package's README.
 
+## 4.0.1 (Anbani Rattle)
+
+- Advanced Georgian tools for cardinal, ordinal and letter numerals, dates, money, Roman numerals, normalization, legacy encodings, phonology, morphology, lorem and TextArt.
+- Separate Rust-extended and TextArt conformance reports, an exhaustive letter-numeral comparison and a checked optional membership reader for the published licensed spell pack.
+
+## 4.0.0 (Anbani Rattle)
+
+- Native Rattle source module and Linux x86-64-v3 CLI with a pinned upstream compiler, AnTT specifications and checked builds.
+- Complete shared contract coverage (124 vectors across all 19 operations), independent downloaded-source consumer verification and proof/checksum reports in the GitHub release.
+
 ## 1.9.0 (anbani-textart)
 
 - Nine new block fonts: Anbani Scene, Stipple, Wireframe, Burin, Cloison, Footlights, Backslash, Sundial and

@@ -1,6 +1,6 @@
 module(name = "anbani_rattle_consumer")
 
-bazel_dep(name = "anbani", version = "4.0.0-alpha.1")
+bazel_dep(name = "anbani")
 bazel_dep(name = "rattle")
 local_path_override(module_name = "anbani", path = "../..")
 local_path_override(module_name = "rattle", path = "../../../../.rattle-upstream/rattle")

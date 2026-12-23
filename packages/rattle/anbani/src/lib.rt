@@ -19,7 +19,7 @@ pub mod art;
 pub mod spell;
 pub mod script;
 
-pub const VERSION: &str = "4.0.0";
+pub const VERSION: &str = "4.0.1";
 pub use script::classify;
 pub use convert::{convert, convert_with, interpret};
 pub use numerals::numeric_value;
