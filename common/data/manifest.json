@@ -93,7 +93,8 @@
       },
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Giorgi Gachechiladze / Anbani.ge; original author/license metadata retained in definitions."
     },
@@ -108,7 +109,8 @@
       },
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Giorgi Gachechiladze / Anbani.ge; original author/license metadata retained in definitions."
     },
@@ -123,7 +125,8 @@
       },
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Giorgi Gachechiladze / Anbani.ge; original author/license metadata retained in definitions."
     },
@@ -138,7 +141,8 @@
       },
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Giorgi Gachechiladze / Anbani.ge; original author/license metadata retained in definitions."
     },
@@ -153,7 +157,8 @@
       },
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Giorgi Gachechiladze / Anbani.ge; original author/license metadata retained in definitions."
     },
@@ -168,7 +173,8 @@
       },
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Giorgi Gachechiladze / Anbani.ge; original author/license metadata retained in definitions."
     },
@@ -183,7 +189,8 @@
       },
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Giorgi Gachechiladze / Anbani.ge; original author/license metadata retained in definitions."
     },
@@ -198,7 +205,8 @@
       },
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Giorgi Gachechiladze / Anbani.ge; original author/license metadata retained in definitions."
     },
@@ -213,7 +221,8 @@
       },
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Giorgi Gachechiladze / Anbani.ge; original author/license metadata retained in definitions."
     },
@@ -222,7 +231,8 @@
       "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Drawn by Gemini 4 Neon (Google) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
     },
@@ -231,7 +241,8 @@
       "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Drawn by GPT-6.2 Astra (OpenAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026. Letterform source: Anbani Pixel (OFL-1.1), Giorgi Gachechiladze."
     },
@@ -240,7 +251,8 @@
       "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Drawn by Grok 4.7 (xAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
     },
@@ -249,7 +261,8 @@
       "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Drawn by GPT-6.2 Astra (OpenAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026. Letterform source: Anbani Pixel (OFL-1.1), Giorgi Gachechiladze."
     },
@@ -258,7 +271,8 @@
       "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Drawn by GPT-6.2 Astra (OpenAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026. Letterform source: Anbani Pixel (OFL-1.1), Giorgi Gachechiladze."
     },
@@ -267,7 +281,8 @@
       "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Drawn by Claude Fable 5.2 (Anthropic) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
     },
@@ -276,7 +291,8 @@
       "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Drawn by Claude Fable 5.2 (Anthropic) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
     },
@@ -285,7 +301,8 @@
       "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Drawn by Gemini 4 Neon (Google) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
     },
@@ -294,7 +311,8 @@
       "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Drawn by Claude Fable 5.2 (Anthropic) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
     },
@@ -309,7 +327,8 @@
       },
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Giorgi Gachechiladze / Anbani.ge; original author/license metadata retained in definitions."
     },
@@ -324,7 +343,8 @@
       },
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Giorgi Gachechiladze / Anbani.ge; original author/license metadata retained in definitions."
     },
@@ -339,7 +359,8 @@
       },
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Giorgi Gachechiladze / Anbani.ge; original author/license metadata retained in definitions."
     },
@@ -354,7 +375,8 @@
       },
       "consumers": [
         "textart",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Ordered public selection; Rounded remains defined but unselected; SampleFont remains algorithmic."
     },
@@ -362,7 +384,8 @@
       "path": "data/phon/hyph-ka.tex",
       "license": "MIT",
       "consumers": [
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Copyright (C) 2013 Levan Shoshiashvili; hyph-utf8 Georgian version 0.3, upstream b0c89cd (2021-10-14); header and original patterns preserved."
     },
@@ -370,7 +393,8 @@
       "path": "data/morph/georgian-conjugation.wiki",
       "license": "CC-BY-SA-4.0",
       "consumers": [
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Wikipedia contributors, Georgian conjugation revision 1367920251; original revision URL retained in source. Generated adaptation records modifications in docs/SOURCES.md."
     },
@@ -378,7 +402,8 @@
       "path": "data/morph/wiktionary-verbs.tsv",
       "license": "CC-BY-SA-4.0",
       "consumers": [
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Wiktionary contributors; page/revision attribution per row and generated lemma. See https://creativecommons.org/licenses/by-sa/4.0/."
     },
@@ -386,7 +411,8 @@
       "path": "data/legacy/codepages.tsv",
       "license": "Factual mappings (source citations retained; no font binaries)",
       "consumers": [
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Original source revisions, hashes and attribution are preserved in the TSV header."
     },
@@ -394,7 +420,8 @@
       "path": "data/legacy/fonts.tsv",
       "license": "Factual mappings (source citations retained; no font binaries)",
       "consumers": [
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Original source revisions, hashes and attribution are preserved in the TSV header."
     },
@@ -402,7 +429,8 @@
       "path": "data/legacy/layouts.tsv",
       "license": "Factual mappings (source citations retained; no font binaries)",
       "consumers": [
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Original source revisions, hashes and attribution are preserved in the TSV header."
     },
@@ -410,7 +438,8 @@
       "path": "data/legacy/trigrams-ka.tsv",
       "license": "GPL-3 (prototype wordlist compiled from public sources)",
       "consumers": [
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Original source revisions, hashes and attribution are preserved in the TSV header."
     },
@@ -418,7 +447,8 @@
       "path": "data/legacy/trigrams-en.tsv",
       "license": "Public domain (Webster 1934 / FreeBSD web2, as cited upstream)",
       "consumers": [
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Original source revisions, hashes and attribution are preserved in the TSV header."
     },
@@ -433,7 +463,8 @@
       },
       "sha256": "3cfc7c0b947527107b5c163f44fcc0ab6240d61017a0eb30c4279a8d0fdb821f",
       "consumers": [
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Copyright (c) 2026 George Gach / Anbani. Only compiled output, metadata and license are vendored; no font/model/training data."
     },
@@ -448,7 +479,8 @@
       },
       "sha256": "c805b1e2d911b8445c36b61c487df6eb7813accde5754698784b45b3b4ebf79a",
       "consumers": [
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Copyright (c) 2026 George Gach / Anbani. Only compiled output, metadata and license are vendored; no font/model/training data."
     },
@@ -463,7 +495,8 @@
       },
       "sha256": "d3cc778294387a0edf6ba5e0ff0d35ad08007ddf633a24d6b15a776f464376b5",
       "consumers": [
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Copyright (c) 2026 George Gach / Anbani. Only compiled output, metadata and license are vendored; no font/model/training data."
     }

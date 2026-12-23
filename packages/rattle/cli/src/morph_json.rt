@@ -1,0 +1,190 @@
+//! JSON serialization for the native noun and verb result types.
+use anbani::morph::{self, Analysis, Declension, Form, Lemma, Paradigm, Segmentation, CASES, PERSONS};
+use super::append_json_string;
+
+fn field(output: &mut String, key: &str, first: &mut bool) {
+    if !*first { output.push(','); }
+    *first = false;
+    append_json_string(output, key);
+    output.push(':');
+}
+
+fn optional(output: &mut String, value: Option<&str>) {
+    match value {
+        Some(text) => append_json_string(output, text),
+        None => output.push_str("null"),
+    }
+}
+
+fn case_table(output: &mut String, forms: &[Form], extended: bool) {
+    output.push('{');
+    let mut first = true;
+    for (case, form) in CASES.iter().zip(forms.iter()) {
+        if extended {
+            if let Some(value) = &form.extended {
+                field(output, case.id(), &mut first);
+                append_json_string(output, value.as_str());
+            }
+        } else {
+            field(output, case.id(), &mut first);
+            append_json_string(output, form.text.as_str());
+        }
+    }
+    output.push('}');
+}
+
+pub fn declension(value: &Declension) -> String {
+    let mut output = String::from("{\"term\":");
+    append_json_string(&mut output, value.term.as_str());
+    output.push_str(",\"class\":");
+    append_json_string(&mut output, value.class.model());
+    output.push_str(",\"singular\":");
+    case_table(&mut output, &value.singular, false);
+    output.push_str(",\"singular_extended\":");
+    case_table(&mut output, &value.singular, true);
+    output.push_str(",\"plural\":");
+    match &value.plural {
+        Some(forms) => case_table(&mut output, forms, false),
+        None => output.push_str("null"),
+    }
+    output.push_str(",\"plural_extended\":");
+    match &value.plural {
+        Some(forms) => case_table(&mut output, forms, true),
+        None => output.push_str("null"),
+    }
+    output.push_str(",\"archaic\":");
+    if let Some(forms) = &value.archaic {
+        output.push('{');
+        let mut first = true;
+        for (case, form) in CASES.iter().zip(forms.iter()) {
+            if let Some(value) = form {
+                field(&mut output, case.id(), &mut first);
+                append_json_string(&mut output, value.text.as_str());
+            }
+        }
+        output.push('}');
+    } else { output.push_str("null"); }
+    output.push_str(",\"postpositions\":{");
+    let mut first = true;
+    for post in &value.postpositions {
+        field(&mut output, post.postposition.id(), &mut first);
+        output.push_str("{\"singular\":");
+        optional(&mut output, post.singular.as_deref());
+        output.push_str(",\"plural\":");
+        optional(&mut output, post.plural.as_deref());
+        output.push('}');
+    }
+    output.push_str("}}");
+    output
+}
+
+fn strings(output: &mut String, values: &[&str]) {
+    output.push('[');
+    let mut first = true;
+    for value in values {
+        if !first { output.push(','); }
+        first = false;
+        append_json_string(output, value);
+    }
+    output.push(']');
+}
+
+pub fn segmentations(values: &[Segmentation], count: usize) -> String {
+    let mut output = String::from("[");
+    let mut first = true;
+    for value in values.iter().take(count) {
+        if !first { output.push(','); }
+        first = false;
+        output.push_str("{\"preverb\":");
+        optional(&mut output, value.preverb);
+        output.push_str(",\"person\":");
+        optional(&mut output, value.person);
+        output.push_str(",\"version\":");
+        optional(&mut output, value.version);
+        output.push_str(",\"root\":");
+        append_json_string(&mut output, value.root.as_str());
+        output.push_str(",\"suffixes\":");
+        strings(&mut output, &value.suffixes);
+        output.push_str(",\"hyphenated\":");
+        append_json_string(&mut output, value.hyphenated().as_str());
+        output.push('}');
+    }
+    output.push(']');
+    output
+}
+
+pub fn analyses(values: &[Analysis]) -> String {
+    let mut output = String::from("[");
+    let mut first = true;
+    for value in values {
+        if !first { output.push(','); }
+        first = false;
+        output.push_str("{\"lemma\":");
+        optional(&mut output, value.lemma.map(|lemma| lemma.citation));
+        output.push_str(",\"screeve\":");
+        optional(&mut output, value.screeve.map(|screeve| screeve.id()));
+        output.push_str(",\"person\":");
+        optional(&mut output, value.person);
+        output.push_str(",\"segmentation\":");
+        append_json_string(&mut output, value.segmentation.as_str());
+        output.push('}');
+    }
+    output.push(']');
+    output
+}
+
+fn lemma(output: &mut String, value: &Lemma) {
+    output.push_str("{\"citation\":");
+    append_json_string(output, value.citation);
+    output.push_str(",\"root\":");
+    append_json_string(output, value.root);
+    output.push_str(",\"masdar\":");
+    append_json_string(output, value.masdar);
+    output.push_str(",\"gloss\":");
+    append_json_string(output, value.gloss);
+    output.push_str(",\"class\":");
+    output.push_str(format!("{}", value.class).as_str());
+    output.push_str(",\"source\":");
+    append_json_string(output, value.source);
+    output.push('}');
+}
+
+pub fn paradigm(value: &Paradigm) -> String {
+    let mut output = String::from("{\"lemma\":");
+    lemma(&mut output, value.lemma);
+    output.push_str(",\"screeves\":{");
+    let mut first = true;
+    for (screeve, cells) in &value.screeves {
+        field(&mut output, screeve.id(), &mut first);
+        output.push('{');
+        let mut first_person = true;
+        for (person, forms) in PERSONS.iter().zip(cells.iter()) {
+            field(&mut output, person, &mut first_person);
+            strings(&mut output, forms);
+        }
+        output.push('}');
+    }
+    output.push_str("}}");
+    output
+}
+
+pub fn noun_options(arguments: &[String]) -> Option<morph::NounOptions<'_>> {
+    let mut options = morph::NounOptions::default();
+    for argument in arguments {
+        match argument.as_str() {
+            "--proper" => options.proper = true,
+            "--no-proper" => options.proper = false,
+            "--plural" => options.plural = true,
+            "--no-plural" => options.plural = false,
+            "--archaic" => options.archaic = true,
+            "--no-archaic" => options.archaic = false,
+            "--stem=auto" => options.stem = morph::Stem::Auto,
+            "--stem=whole" => options.stem = morph::Stem::Whole,
+            _ => match argument.strip_prefix("--stem=") {
+                Some(value) => options.stem = morph::Stem::Oblique(value),
+                None => return None,
+            },
+        }
+    }
+    Some(options)
+}

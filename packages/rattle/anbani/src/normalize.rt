@@ -1,0 +1,111 @@
+//! Clean, search and modern normalisation of Georgian text.
+use crate::alphabet::append_letter;
+
+ghost { use Rattle.anbani.specs.Normalize as normalization };
+ghost { from Rattle.core.specs.Text.Utf8 use Encodes, encode_all };
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Profile {
+    mode: u8,
+}
+
+impl Profile {
+    pub const CLEAN: Self = Self { mode: 0 };
+    pub const SEARCH: Self = Self { mode: 1 };
+    pub const MODERN: Self = Self { mode: 2 };
+
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "clean" => Some(Self::CLEAN),
+            "search" => Some(Self::SEARCH),
+            "modern" => Some(Self::MODERN),
+            _ => None,
+        }
+    }
+}
+
+#[total]
+fn invisible(c: char) -> bool
+    ensures { result ≡ normalization.is_invisible c }
+{
+    let n = c as u32;
+    n == 173 || n == 847 || (8203 <= n && n <= 8207) ||
+    (8234 <= n && n <= 8238) || n == 8288 || (8294 <= n && n <= 8297) || n == 65279
+}
+
+#[total]
+fn append_clean(output: &mut String, c: char, search: bool)
+    ensures {
+        output.new ≡ output.old ++ encode_all (normalization.clean_char search c)
+    }
+{
+    if c == '\u{a0}' || c == '\u{202f}' {
+        output.push(' ');
+    } else if c == '’' || c == 'ʼ' || c == '`' || c == '´' || c == 'ʻ' {
+        output.push('\'');
+    } else if !invisible(c) {
+        if search {
+            let mask = crate::script::mask_of(c as u32);
+            if mask & 1 != 0 {
+                output.push(c);
+            } else if mask & 2 != 0 {
+                append_letter(output, c, 2, 1);
+            } else if mask & 4 != 0 {
+                append_letter(output, c, 3, 1);
+            } else if mask & 8 != 0 {
+                append_letter(output, c, 4, 1);
+            } else {
+                output.push(c);
+            }
+        } else {
+            output.push(c);
+        }
+    }
+}
+
+#[total]
+pub fn normalize(text: &str, profile: Profile) -> String
+    ensures {
+        (chars : List ℕ) → Encodes chars text.now →
+          result ≡ normalization.normalize profile.mode chars
+    }
+{
+    let mut output = String::new();
+    for c in text.chars() {
+        append_clean(&mut output, c, profile.mode != 0);
+    }
+    if profile.mode != 2 {
+        return output;
+    }
+    let mut modern = String::new();
+    let mut rest = output.as_str();
+    while !rest.is_empty() {
+        if let Some(suffix) = rest.strip_prefix("ოჳ") {
+            modern.push('უ');
+            rest = suffix;
+            continue;
+        }
+        let mut chars = rest.chars();
+        let c = match chars.next() {
+            Some(value) => value,
+            None => break,
+        };
+        match c {
+            'ჱ' => modern.push('ე'),
+            'ჲ' => modern.push('ი'),
+            'ჳ' => modern.push_str("ვი"),
+            'ჴ' => modern.push('ხ'),
+            'ჵ' => modern.push('ო'),
+            _ => modern.push(c),
+        }
+        rest = chars.as_str();
+    }
+    modern
+}
+
+#[test]
+fn normalization_examples() {
+    assert_eq!(normalize("ა\u{200b}ბ\u{a0}კ’", Profile::CLEAN).as_str(), "აბ კ'");
+    assert_eq!(normalize("ᲐᲑᲒ Ⴀⴁ", Profile::SEARCH).as_str(), "აბგ აბ");
+    assert_eq!(normalize("ღმერთოჳ ჱ ჳ", Profile::MODERN).as_str(), "ღმერთუ ე ვი");
+}

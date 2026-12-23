@@ -1,0 +1,296 @@
+//! Colour for text art: linear sRGB gradients over columns or rows, written as ANSI escapes (truecolor, xterm 256,
+//! xterm 16) or HTML. Palettes and colour names are conventions.
+
+
+use super::ArtError;
+
+/// An sRGB colour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rgb(pub u8, pub u8, pub u8);
+
+impl Rgb {
+    /// `#rrggbb`.
+    #[total]
+    pub fn hex(self) -> String {
+        format!("#{:02x}{:02x}{:02x}", self.0, self.1, self.2)
+    }
+
+    #[total]
+    fn distance(self, other: Rgb) -> u32 {
+        let d = |a: u8, b: u8| u32::from(a.abs_diff(b)).pow(2);
+        d(self.0, other.0) + d(self.1, other.1) + d(self.2, other.2)
+    }
+}
+
+const NAMED: [(&str, Rgb); 17] = [
+    ("black", Rgb(0, 0, 0)),
+    ("silver", Rgb(0xc0, 0xc0, 0xc0)),
+    ("gray", Rgb(0x80, 0x80, 0x80)),
+    ("white", Rgb(0xff, 0xff, 0xff)),
+    ("maroon", Rgb(0x80, 0, 0)),
+    ("red", Rgb(0xff, 0, 0)),
+    ("purple", Rgb(0x80, 0, 0x80)),
+    ("fuchsia", Rgb(0xff, 0, 0xff)),
+    ("green", Rgb(0, 0x80, 0)),
+    ("lime", Rgb(0, 0xff, 0)),
+    ("olive", Rgb(0x80, 0x80, 0)),
+    ("yellow", Rgb(0xff, 0xff, 0)),
+    ("navy", Rgb(0, 0, 0x80)),
+    ("blue", Rgb(0, 0, 0xff)),
+    ("teal", Rgb(0, 0x80, 0x80)),
+    ("aqua", Rgb(0, 0xff, 0xff)),
+    ("orange", Rgb(0xff, 0xa5, 0)),
+];
+
+const XTERM16: [Rgb; 16] = [
+    Rgb(0, 0, 0),
+    Rgb(205, 0, 0),
+    Rgb(0, 205, 0),
+    Rgb(205, 205, 0),
+    Rgb(0, 0, 238),
+    Rgb(205, 0, 205),
+    Rgb(0, 205, 205),
+    Rgb(229, 229, 229),
+    Rgb(127, 127, 127),
+    Rgb(255, 0, 0),
+    Rgb(0, 255, 0),
+    Rgb(255, 255, 0),
+    Rgb(92, 92, 255),
+    Rgb(255, 0, 255),
+    Rgb(0, 255, 255),
+    Rgb(255, 255, 255),
+];
+
+/// Parse `#rgb`, `#rrggbb` or a CSS basic keyword (case-insensitive).
+///
+/// # Errors
+/// `UnknownColour` for anything else.
+#[total]
+pub fn parse(s: &str) -> Result<Rgb, ArtError> {
+    let t = s.trim();
+    if let Some((_, rgb)) = NAMED.iter().find(|(n, _)| n.eq_ignore_ascii_case(t)) {
+        return Ok(*rgb);
+    }
+    let bad = || ArtError::UnknownColour(s.to_string());
+    let hex = t.strip_prefix('#').ok_or_else(bad)?;
+    if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(bad());
+    }
+    let digit = |i: usize, n: usize| u8::from_str_radix(&hex[i..i + n], 16).map_err(|_| bad());
+    match hex.len() {
+        3 => Ok(Rgb(digit(0, 1)? * 17, digit(1, 1)? * 17, digit(2, 1)? * 17)),
+        6 => Ok(Rgb(digit(0, 2)?, digit(2, 2)?, digit(4, 2)?)),
+        _ => Err(bad()),
+    }
+}
+
+/// How escapes name a colour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Palette {
+    /// 24-bit `ESC[38;2;r;g;bm`.
+    TrueColor,
+    /// xterm 256: the 6×6×6 cube and the grey ramp (indices 16–255), nearest colour.
+    Ansi256,
+    /// xterm's default 16 colours, nearest colour.
+    Ansi16,
+}
+
+/// Which way a gradient runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    /// Left to right, across the widest line.
+    Horizontal,
+    /// Top to bottom, one colour per row.
+    Vertical,
+}
+
+/// Colour stops spread evenly along a direction; one stop is a solid colour.
+#[derive(Drop, Debug, Clone, PartialEq, Eq)]
+pub struct Gradient {
+    /// At least one colour, first to last.
+    pub stops: Vec<Rgb>,
+    /// Columns or rows.
+    pub direction: Direction,
+}
+
+/// A gradient from comma-separated colours (`red,#00f`).
+///
+/// # Errors
+/// `UnknownColour` for an unreadable colour or an empty list.
+#[total]
+pub fn gradient(spec: &str, direction: Direction) -> Result<Gradient, ArtError> {
+    let stops = spec.split(',').map(parse).collect::<Result<Vec<_>, _>>()?;
+    Ok(Gradient { stops, direction })
+}
+
+impl Gradient {
+    /// The colour at position `index` of `count` (0-based), interpolated linearly between neighbouring stops.
+    #[total]
+    pub fn at(&self, index: usize, count: usize) -> Rgb {
+        let (Some(first), Some(last)) = (self.stops.first(), self.stops.last()) else {
+            return Rgb(0, 0, 0);
+        };
+        let span = self.stops.len() - 1;
+        if span == 0 || count <= 1 {
+            return *first;
+        }
+        let steps = (count - 1) as u128;
+        let pos = (index as u128).min(steps) * (span as u128);
+        let (segment, offset) = (pos / steps, pos % steps);
+        if segment >= span as u128 {
+            return *last;
+        }
+        let segment = segment as usize;
+        let (from, to) = (self.stops[segment], self.stops[segment + 1]);
+        let mix = |x: u8, y: u8| {
+            let v = (u128::from(x) * (steps - offset) + u128::from(y) * offset + steps / 2) / steps;
+            u8::try_from(v).unwrap_or(u8::MAX)
+        };
+        Rgb(mix(from.0, to.0), mix(from.1, to.1), mix(from.2, to.2))
+    }
+}
+
+/// The xterm 256-colour index nearest to `c` among the cube and the grey ramp (ties to the lower index).
+#[total]
+pub fn ansi256(c: Rgb) -> u8 {
+    let level = |s: u8| if s == 0 { 0 } else { s * 40 + 55 };
+    let mut best = (u32::MAX, 16u8);
+    for index in 16u8..=255 {
+        let rgb = if index < 232 {
+            let k = index - 16;
+            Rgb(level(k / 36), level(k / 6 % 6), level(k % 6))
+        } else {
+            let g = (index - 232) * 10 + 8;
+            Rgb(g, g, g)
+        };
+        let d = c.distance(rgb);
+        if d < best.0 {
+            best = (d, index);
+        }
+    }
+    best.1
+}
+
+/// The SGR foreground code of xterm's default colour nearest to `c` (30–37, 90–97).
+#[total]
+pub fn ansi16(c: Rgb) -> u8 {
+    let mut best = (u32::MAX, 0u8);
+    for (i, rgb) in (0u8..).zip(XTERM16) {
+        let d = c.distance(rgb);
+        if d < best.0 {
+            best = (d, i);
+        }
+    }
+    if best.1 < 8 {
+        30 + best.1
+    } else {
+        82 + best.1
+    }
+}
+
+#[total]
+fn escape(c: Rgb, palette: Palette) -> String {
+    match palette {
+        Palette::TrueColor => format!("\x1b[38;2;{};{};{}m", c.0, c.1, c.2),
+        Palette::Ansi256 => format!("\x1b[38;5;{}m", ansi256(c)),
+        Palette::Ansi16 => format!("\x1b[{}m", ansi16(c)),
+    }
+}
+
+#[total]
+fn is_blank(c: char) -> bool {
+    c == ' ' || c == '\u{2800}'
+}
+
+#[total]
+fn coloured_lines(art: &str, g: &Gradient) -> Vec<Vec<(char, Option<Rgb>)>> {
+    let body = art.strip_suffix('\n').unwrap_or(art);
+    let rows = body.split('\n').count();
+    let width = body.split('\n').map(|l| l.chars().count()).max().unwrap_or(0);
+    body.split('\n').enumerate().map(move |(r, line)| {
+        line.chars()
+            .enumerate()
+            .map(|(col, ch)| {
+                let colour = match g.direction {
+                    Direction::Horizontal => g.at(col, width),
+                    Direction::Vertical => g.at(r, rows),
+                };
+                (ch, (!is_blank(ch)).then_some(colour))
+            })
+            .collect()
+    }).collect()
+}
+
+/// Colour art with ANSI escapes: one escape where the colour changes, `ESC[0m` at the end of each coloured line;
+/// the art's line structure (and final newline) is kept.
+#[total]
+pub fn ansi(art: &str, g: &Gradient, palette: Palette) -> String {
+    let mut out = String::new();
+    for (i, line) in coloured_lines(art, g).into_iter().enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        let mut current: Option<String> = None;
+        for (ch, colour) in line {
+            if let Some(c) = colour {
+                let esc = escape(c, palette);
+                if current.as_deref() != Some(esc.as_str()) {
+                    out.push_str(&esc);
+                    current = Some(esc);
+                }
+            }
+            out.push(ch);
+        }
+        if current.is_some() {
+            out.push_str("\x1b[0m");
+        }
+    }
+    if art.ends_with('\n') {
+        out.push('\n');
+    }
+    out
+}
+
+#[total]
+fn push_escaped(out: &mut String, ch: char) {
+    match ch {
+        '&' => out.push_str("&amp;"),
+        '<' => out.push_str("&lt;"),
+        '>' => out.push_str("&gt;"),
+        '"' => out.push_str("&quot;"),
+        _ => out.push(ch),
+    }
+}
+
+/// Art as an HTML `<pre class="anbani-art">`, escaped, with `<span style="color:#rrggbb">` runs when a gradient is
+/// given (blank characters join the current run). The art's final newline is dropped.
+#[total]
+pub fn html(art: &str, g: Option<&Gradient>) -> String {
+    let mut out = String::from("<pre class=\"anbani-art\">");
+    let Some(g) = g else {
+        art.strip_suffix('\n').unwrap_or(art).chars().for_each(|c| push_escaped(&mut out, c));
+        out.push_str("</pre>");
+        return out;
+    };
+    for (i, line) in coloured_lines(art, g).into_iter().enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        let mut current: Option<Rgb> = None;
+        for (ch, colour) in line {
+            if let Some(c) = colour.filter(|c| Some(*c) != current) {
+                if current.is_some() {
+                    out.push_str("</span>");
+                }
+                out.push_str(format!("<span style=\"color:{}\">", c.hex()).as_str());
+                current = Some(c);
+            }
+            push_escaped(&mut out, ch);
+        }
+        if current.is_some() {
+            out.push_str("</span>");
+        }
+    }
+    out.push_str("</pre>");
+    out
+}

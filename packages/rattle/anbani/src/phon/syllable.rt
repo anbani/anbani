@@ -1,0 +1,62 @@
+//! The syllabifier: one nucleus per syllable; between two nuclei a single consonant opens the next syllable, a
+//! cluster that starts with a harmonic pair opens it whole, any other cluster splits after its first consonant
+//! (Butskhrikidze 2002 §3.5.1; the three-plus rule is a convention).
+
+
+use super::{harmonic, insert_at, is_nucleus, words, Unit};
+
+#[total]
+pub(super) fn unit_breaks(units: &[Unit]) -> Vec<usize> {
+    let nuclei: Vec<usize> = units.iter().enumerate().filter(|(_, u)| is_nucleus(u.base)).map(|(i, _)| i).collect();
+    nuclei
+        .windows(2)
+        .map(|pair| {
+            let (p, q) = (pair[0], pair[1]);
+            match q - p - 1 {
+                0 => q,
+                1 => p + 1,
+                _ if harmonic(units[p + 1].base, units[p + 2].base).is_some() => p + 1,
+                _ => p + 2,
+            }
+        })
+        .collect()
+}
+
+/// Byte offsets in `text` where a syllable of a Georgian word starts (the first syllable of each word excluded).
+///
+/// ```
+/// let w = "სიტყვა";
+/// assert_eq!(anbani::phon::syllable_breaks(w), vec!["სი".len()]);
+/// ```
+#[total]
+pub fn syllable_breaks(text: &str) -> Vec<usize> {
+    words(text).iter().flat_map(|w| unit_breaks(&w.units).into_iter().map(|i| w.units[i].start)).collect()
+}
+
+/// The syllables of one word (a word without a vowel is one syllable; text that is not Georgian is one piece).
+///
+/// ```
+/// assert_eq!(anbani::phon::syllables("გაიარა"), ["გა", "ი", "ა", "რა"]);
+/// assert_eq!(anbani::phon::syllables("ცეცხლი"), ["ცე", "ცხლი"]);
+/// ```
+#[total]
+pub fn syllables(word: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut last = 0;
+    for at in syllable_breaks(word) {
+        out.push(&word[last..at]);
+        last = at;
+    }
+    out.push(&word[last..]);
+    out
+}
+
+/// `text` with `sep` between the syllables of every Georgian word.
+///
+/// ```
+/// assert_eq!(anbani::phon::syllabify("მარტი, ბევრი", "-"), "მარ-ტი, ბევ-რი");
+/// ```
+#[total]
+pub fn syllabify(text: &str, sep: &str) -> String {
+    insert_at(text, &syllable_breaks(text), sep)
+}

@@ -84,6 +84,23 @@ def command_arguments(operation: str, args: list) -> list[str]:
             else:
                 result.append("--" + ("" if enabled else "no-") + key.replace("_", "-"))
         return result
+    if operation == "art.render" and len(args) == 2 and all(isinstance(arg, str) for arg in args):
+        font, text = args
+        return [text, font]
+    if operation == "art.html" and len(args) == 2:
+        text, spec = args
+        return [text, "--gradient=" + spec if isinstance(spec, str) else "--no-gradient"]
+    if operation == "morph.decline" and len(args) == 2:
+        text, options = args
+        if options is None:
+            return [text]
+        if not isinstance(options, dict):
+            return [text, "--invalid-option"]
+        flags = ["--" + ("" if options[key] else "no-") + key
+                 for key in ("proper", "plural", "archaic") if type(options.get(key)) is bool]
+        if isinstance(options.get("stem"), str):
+            flags.append("--stem=" + options["stem"])
+        return [text, *flags]
     return [arg if isinstance(arg, str) else json.dumps(arg, ensure_ascii=False, separators=(",", ":")) for arg in args]
 
 

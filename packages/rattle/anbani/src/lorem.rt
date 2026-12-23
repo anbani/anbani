@@ -1,0 +1,146 @@
+//! Seeded Georgian lorem ipsum using the shared word and name inventory.
+pub use crate::generated::lorem::{FNAMES, LNAMES, VEFXWORDS};
+use crate::generated::lorem::FREQ_SUMMED;
+use std::num::{MaybeNan, casts::FloatCast};
+
+/// A seeded generator with an optional custom word list.
+#[derive(Drop, Debug, Clone)]
+pub struct Lorem {
+    state: u64,
+    words: Option<Vec<String>>,
+}
+
+impl Default for Lorem {
+    #[total]
+    fn default() -> Self {
+        Self::seeded(0x9E37_79B9_7F4A_7C15)
+    }
+}
+
+impl Lorem {
+    /// A generator seeded with `seed` (the same seed gives the same text).
+    pub const fn seeded(seed: u64) -> Self {
+        Self { state: seed, words: None }
+    }
+
+    /// Replace the word source used by `sentences` / `random_word`.
+    #[total]
+    pub fn load_wordlist(&mut self, words: Vec<String>) {
+        self.words = Some(words);
+    }
+
+    #[total]
+    fn random(&mut self) -> f64 {
+        self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^= z >> 31;
+        let mantissa: MaybeNan<f64> = (z >> 11).cast();
+        let divisor = MaybeNan::new(9007199254740992.0);
+        f64::from_bits((mantissa / divisor).to_bits())
+    }
+
+    /// The reference generator selects an index by flooring a rounded IEEE product.
+    #[total]
+    fn random_index(&mut self, upper: usize) -> usize
+        ensures { 0 < upper → result < upper }
+    {
+        let unit = MaybeNan::new(self.random());
+        let scale: MaybeNan<f64> = upper.cast();
+        let index: usize = (unit * scale).cast();
+        index.min(upper.saturating_sub(1))
+    }
+
+    #[total]
+    fn random_mark(&mut self) -> &'static str {
+        let r = self.random();
+        for (mark, threshold) in FREQ_SUMMED {
+            if r < threshold {
+                return match mark {
+                    "?" => "? ",
+                    "!" => "! ",
+                    "." => ". ",
+                    _ => ", ",
+                };
+            }
+        }
+        " "
+    }
+
+    /// One word from the active list.
+    #[total]
+    pub fn random_word(&mut self) -> String {
+        let custom = self.words.as_ref().map_or(0, Vec::len);
+        match custom {
+            n if n > 0 => {
+                let i = self.random_index(n);
+                self.words.as_ref().and_then(|w| w.get(i)).cloned().unwrap_or_default()
+            }
+            _ => {
+                let i = self.random_index(VEFXWORDS.len());
+                String::from(VEFXWORDS[i])
+            }
+        }
+    }
+
+    /// One first name.
+    #[total]
+    pub fn random_first_name(&mut self) -> &'static str {
+        FNAMES[self.random_index(FNAMES.len())]
+    }
+
+    /// One last name.
+    #[total]
+    pub fn random_last_name(&mut self) -> &'static str {
+        LNAMES[self.random_index(LNAMES.len())]
+    }
+
+    #[total]
+    fn sentence(&mut self, nwords: usize) -> String {
+        let mut s = String::new();
+        for _ in 0..nwords {
+            let w = self.random_word();
+            s.push_str(&w);
+            s.push_str(self.random_mark());
+        }
+        let mut out = String::from(s.trim_end_matches(|c: char| c.is_whitespace() || ('\u{1C}'..='\u{1F}').contains(&c)));
+        if out.ends_with([',', '?', '!']) {
+            out.pop();
+        }
+        if !out.is_empty() && !out.ends_with('.') {
+            out.push('.');
+        }
+        out
+    }
+
+    /// One fake sentence of `nwords` words, period-terminated.
+    #[total]
+    pub fn sentences(&mut self, nwords: usize) -> String {
+        self.sentence(nwords)
+    }
+
+    /// `npar` paragraphs of `nwords` words each, every paragraph followed by `newline`.
+    #[total]
+    pub fn paragraphs(&mut self, nwords: usize, npar: usize, newline: &str) -> String {
+        let mut out = String::new();
+        for _ in 0..npar {
+            out.push_str(&self.sentence(nwords));
+            out.push_str(newline);
+        }
+        out
+    }
+
+    /// `n` "First Last" names.
+    #[total]
+    pub fn names(&mut self, n: usize) -> Vec<String> {
+        (0..n)
+            .map(|_| {
+                let mut s = String::from(self.random_first_name());
+                s.push(' ');
+                s.push_str(self.random_last_name());
+                s
+            })
+            .collect()
+    }
+}

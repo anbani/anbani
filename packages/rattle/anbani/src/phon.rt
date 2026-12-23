@@ -1,0 +1,177 @@
+//! Phonology: the harmonic-cluster classifier, the syllabifier, hyphenation (TeX hyph-ka plus the orthographic
+//! rules) and G2P to IPA with optional SSML.
+//!
+//! Everything works on Georgian words inside any text: a word is a run of Georgian letters (any of the four scripts)
+//! with their combining marks; everything else passes through. A letter and its marks are one unit, so no break
+//! ever falls between them. Rules read letters folded to Mkhedruli; output keeps the input's script.
+
+mod hyph;
+
+mod ipa;
+mod syllable;
+
+use core::ops::Range;
+
+use crate::generated::alphabet::TABLES;
+use crate::alphabet::find_index;
+ghost { use Rattle.anbani.specs.Phon as phon };
+
+pub use hyph::{hyphen_breaks, hyphenate, pattern_breaks, Hyphenation};
+pub use ipa::{ipa, ssml, Ipa};
+pub use syllable::{syllabify, syllable_breaks, syllables};
+
+const fn is_letter_row(row: usize) -> bool {
+    row < 43 || (row >= 45 && row < 48)
+}
+
+#[total]
+fn fold(c: char) -> Option<char>
+    ensures { result ≡ phon.fold c }
+{
+    for script in 1..5 {
+        if let Some(row) = find_index(script, c as u32) {
+            if is_letter_row(row) {
+                return TABLES[1][row].chars().next();
+            }
+            return None;
+        }
+    }
+    None
+}
+
+#[total]
+fn is_mark(c: char) -> bool {
+    ('\u{0300}'..='\u{036F}').contains(&c) || c == 'ჼ'
+}
+
+/// Whether `c` (any Georgian script) is a syllable nucleus: ა ე ი ო უ and the vowels ჱ ჵ ჷ ჽ.
+///
+/// ```
+/// assert!(anbani::phon::is_nucleus('ა'));
+/// assert!(anbani::phon::is_nucleus('Ო'));
+/// assert!(!anbani::phon::is_nucleus('ჲ'));
+/// ```
+#[total]
+pub fn is_nucleus(c: char) -> bool
+    ensures { result ≡ phon.nucleus c }
+{
+    fold(c).is_some_and(|m| matches!(m, 'ა' | 'ე' | 'ი' | 'ო' | 'უ' | 'ჱ' | 'ჵ' | 'ჷ' | 'ჽ'))
+}
+
+/// The laryngeal series a harmonic cluster shares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Series {
+    /// ბგ დღ …
+    Voiced,
+    /// ფქ ცხ …
+    Aspirated,
+    /// პკ წყ …
+    Ejective,
+}
+
+/// What the dorsal second member is (Butskhrikidze's types A and B).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClusterKind {
+    /// Type A: a velar stop (გ ქ კ).
+    Stop,
+    /// Type B: a dorsal fricative (ღ ხ ყ).
+    Fricative,
+}
+
+/// A harmonic cluster: a front obstruent and a dorsal one of the same laryngeal series.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Harmonic {
+    /// The shared series.
+    pub series: Series,
+    /// The second member's kind.
+    pub kind: ClusterKind,
+    /// Stop- or affricate-initial (the 24 every source lists); `false` for the fricative-initial ones (ზგ სხ …).
+    pub core: bool,
+}
+
+/// Classify two letters (any script) as a harmonic cluster, or `None`.
+///
+/// ```
+/// use anbani::phon::{harmonic, Series};
+/// assert_eq!(harmonic('წ', 'ყ').map(|h| h.series), Some(Series::Ejective));
+/// assert!(harmonic('ს', 'ხ').is_some_and(|h| !h.core));
+/// assert_eq!(harmonic('რ', 'ტ'), None);
+/// ```
+#[total]
+pub fn harmonic(a: char, b: char) -> Option<Harmonic> {
+    let (a, b) = (fold(a)?, fold(b)?);
+    let (series, core) = match a {
+        'ბ' | 'დ' | 'ძ' | 'ჯ' => (Series::Voiced, true),
+        'ზ' | 'ჟ' => (Series::Voiced, false),
+        'ფ' | 'თ' | 'ც' | 'ჩ' => (Series::Aspirated, true),
+        'ს' | 'შ' => (Series::Aspirated, false),
+        'პ' | 'ტ' | 'წ' | 'ჭ' => (Series::Ejective, true),
+        _ => return None,
+    };
+    let kind = match (series, b) {
+        (Series::Voiced, 'გ') | (Series::Aspirated, 'ქ') | (Series::Ejective, 'კ') => ClusterKind::Stop,
+        (Series::Voiced, 'ღ') | (Series::Aspirated, 'ხ') | (Series::Ejective, 'ყ') => ClusterKind::Fricative,
+        _ => return None,
+    };
+    Some(Harmonic { series, kind, core })
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Unit {
+    start: usize,
+    end: usize,
+    base: char,
+}
+
+#[derive(Drop)]
+struct Word {
+    start: usize,
+    end: usize,
+    units: Vec<Unit>,
+}
+
+#[total]
+fn words(text: &str) -> Vec<Word> {
+    let mut out: Vec<Word> = Vec::new();
+    let mut current: Option<Word> = None;
+    for (at, c) in text.char_indices() {
+        let end = at + c.len_utf8();
+        if let Some(base) = fold(c) {
+            let word = current.get_or_insert_with(|| Word { start: at, end, units: Vec::new() });
+            word.units.push(Unit { start: at, end, base });
+            word.end = end;
+        } else if let (true, Some(word)) = (is_mark(c), current.as_mut()) {
+            if let Some(unit) = word.units.last_mut() {
+                unit.end = end;
+            }
+            word.end = end;
+        } else if let Some(word) = current.take() {
+            out.push(word);
+        }
+    }
+    out.extend(current);
+    out
+}
+
+/// Byte ranges of the Georgian words of `text` (letters of any script with their marks), in order.
+///
+/// ```
+/// assert_eq!(anbani::phon::word_spans("ok ჩემი!"), [3..3 + "ჩემი".len()]);
+/// ```
+#[total]
+pub fn word_spans(text: &str) -> Vec<Range<usize>> {
+    words(text).iter().map(|w| w.start..w.end).collect()
+}
+
+#[total]
+fn insert_at(text: &str, breaks: &[usize], sep: &str) -> String {
+    let mut out = String::new();
+    let mut last = 0;
+    for &at in breaks {
+        out.push_str(&text[last..at]);
+        out.push_str(sep);
+        last = at;
+    }
+    out.push_str(&text[last..]);
+    out
+}

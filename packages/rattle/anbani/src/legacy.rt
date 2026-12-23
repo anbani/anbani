@@ -1,0 +1,169 @@
+//! Native legacy Georgian encoding, layout and contextual recovery.
+use crate::generated::legacy as tables;
+use crate::alphabet::convert_unicameral;
+mod detect;
+pub use detect::{decode_auto, detect, Span};
+
+ghost { use Rattle.anbani.specs.Legacy as legacy };
+ghost { use Rattle.anbani.specs.LegacyData as data };
+ghost { from Rattle.core.specs.Text.Utf8 use Encodes };
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Encoding {
+    AcadNusx,
+    AcadMtavr,
+    LitNusx,
+    Qwerty,
+    Academy,
+    Ps,
+    Geostd8,
+}
+
+impl Encoding {
+    pub const ALL: [Self; 7] = [
+        Self::AcadNusx, Self::AcadMtavr, Self::LitNusx, Self::Qwerty, Self::Academy, Self::Ps, Self::Geostd8
+    ];
+
+    pub fn parse(name: &str) -> Option<Self> {
+        for encoding in Self::ALL {
+            if encoding.id() == name { return Some(encoding); }
+        }
+        None
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::AcadNusx => "acadnusx",
+            Self::AcadMtavr => "acadmtavr",
+            Self::LitNusx => "litnusx",
+            Self::Qwerty => "qwerty",
+            Self::Academy => "academy",
+            Self::Ps => "ps",
+            Self::Geostd8 => "geostd8",
+        }
+    }
+
+    fn index(self) -> u8 {
+        match self {
+            Self::AcadNusx => 0,
+            Self::AcadMtavr => 1,
+            Self::LitNusx => 2,
+            Self::Qwerty => 3,
+            Self::Academy => 4,
+            Self::Ps => 5,
+            Self::Geostd8 => 6,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layout {
+    EnToKa,
+    KaToEn,
+    RuToKa,
+}
+
+impl Layout {
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "en->ka" => Some(Self::EnToKa),
+            "ka->en" => Some(Self::KaToEn),
+            "ru->ka" => Some(Self::RuToKa),
+            _ => None,
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::EnToKa => "en->ka",
+            Self::KaToEn => "ka->en",
+            Self::RuToKa => "ru->ka",
+        }
+    }
+
+    fn index(self) -> u8 {
+        match self {
+            Self::EnToKa => 0,
+            Self::KaToEn => 1,
+            Self::RuToKa => 2,
+        }
+    }
+}
+
+#[total]
+fn decode_scalar(c: char, mode: u8) -> char
+    ensures { result ≡ legacy.decode_scalar mode c }
+{
+    for entry in &tables::DECODE {
+        if entry.0 == mode && entry.1 == c as u32 {
+            return char::from_u32(entry.2).unwrap_or(c);
+        }
+    }
+    c
+}
+
+#[total]
+fn decode_index(text: &str, mode: u8) -> String
+    ensures { (chars : List ℕ) → Encodes chars text.now → result ≡ legacy.decode mode chars }
+{
+    if mode == 3 {
+        return convert_unicameral(text, 17, 1);
+    }
+    let mut output = String::new();
+    for c in text.chars() {
+        output.push(decode_scalar(c, mode));
+    }
+    output
+}
+
+#[total]
+pub fn decode(text: &str, encoding: Encoding) -> String {
+    decode_index(text, encoding.index())
+}
+
+/// Decode bytes directly using the stored Latin-1 values.
+#[total]
+pub fn decode_bytes(bytes: &[u8], encoding: Encoding) -> String {
+    let mut latin1 = String::new();
+    for byte in bytes {
+        latin1.push(*byte as char);
+    }
+    decode(latin1.as_str(), encoding)
+}
+
+#[total]
+fn relayout_scalar(c: char, mode: u8) -> char
+    ensures { result ≡ legacy.relayout_scalar mode c }
+{
+    for entry in &tables::RELAYOUT {
+        if entry.0 == mode && entry.1 == c as u32 {
+            return char::from_u32(entry.2).unwrap_or(c);
+        }
+    }
+    c
+}
+
+#[total]
+fn relayout_index(text: &str, mode: u8) -> String
+    ensures { (chars : List ℕ) → Encodes chars text.now → result ≡ legacy.relayout mode chars }
+{
+    let mut output = String::new();
+    for c in text.chars() {
+        output.push(relayout_scalar(c, mode));
+    }
+    output
+}
+
+#[total]
+pub fn relayout(text: &str, layout: Layout) -> String {
+    relayout_index(text, layout.index())
+}
+
+#[test]
+fn shared_legacy_examples() {
+    assert_eq!(decode("saqarTvelo ÀÄ", Encoding::AcadNusx).as_str(), "საქართველო ჱჵ");
+    assert_eq!(decode("ÑÀÕÀÐÇÅÄÊÍ", Encoding::Academy).as_str(), "საქართველო");
+    assert_eq!(decode("æ", Encoding::Geostd8).as_str(), "�");
+    assert_eq!(relayout("каша", Layout::RuToKa).as_str(), "კაშა");
+    assert_eq!(decode_auto("see https://x.ge: kaci da qali").0.as_str(), "see https://x.ge: კაცი და ქალი");
+}

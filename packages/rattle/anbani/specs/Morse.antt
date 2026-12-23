@@ -13,6 +13,9 @@ from native.List use get_or
 abbrev pub same : List ℕ → List ℕ → Bool
 same = text_eq
 
+abbrev pub prefix : List ℕ → List ℕ → Bool
+prefix head whole = same head (take (length head) whole)
+
 abbrev pub code_in : ℕ → List (ℕ × List ℕ) → Option (List ℕ)
 code_in _ [] = None
 code_in c (entry ∷ rest) = cond (eqb c entry.0) (Some entry.1) (code_in c rest)

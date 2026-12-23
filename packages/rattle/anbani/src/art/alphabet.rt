@@ -1,0 +1,76 @@
+//! Georgian alphabet sheets with the shared positional metadata.
+use super::homoglyph::{candidates, Candidate};
+use super::ArtError;
+use crate::alphabet::find_index;
+use crate::convert::canonical;
+use crate::generated::alphabet::TABLES;
+use crate::numerals::numeral_of;
+
+pub const ALPHABETS: [&str; 4] = ["mkhedruli", "mtavruli", "asomtavruli", "nuskhuri"];
+
+#[derive(Drop, Debug, PartialEq)]
+pub struct Letter {
+    pub row: usize,
+    pub letter: char,
+    pub codepoint: String,
+    pub utf8: String,
+    pub name: Option<&'static str>,
+    pub numeral: Option<u32>,
+    pub case_partner: Option<&'static str>,
+    pub ipa: Option<&'static str>,
+    pub triad: [Option<&'static str>; 4],
+    pub homoglyphs: &'static [Candidate],
+}
+
+#[total]
+fn present(value: &'static str) -> Option<&'static str> {
+    if value.is_empty() { None } else { Some(value) }
+}
+
+#[total]
+pub fn alphabet(name: &str) -> Result<Vec<Letter>, ArtError> {
+    let key = canonical(name);
+    let selected = match key {
+        "mkhedruli" => 1,
+        "mtavruli" => 2,
+        "asomtavruli" => 3,
+        "nuskhuri" => 4,
+        _ => return Err(ArtError::UnknownAlphabet(String::from(name))),
+    };
+    let mut letters = Vec::new();
+    for row in 0..48 {
+        if row == 43 { continue; }
+        let mut chars = TABLES[selected][row].chars();
+        let character = match (chars.next(), chars.next()) {
+            (Some(c), None) => c,
+            _ => continue,
+        };
+        let mut known_row = row;
+        let mut partner = selected;
+        for script in 1..5 {
+            if let Some(index) = find_index(script, character as u32) {
+                known_row = index;
+                partner = if script % 2 == 1 { script + 1 } else { script - 1 };
+                break;
+            }
+        }
+        let triad = [present(TABLES[1][row]), present(TABLES[2][row]), present(TABLES[3][row]), present(TABLES[4][row])];
+        let mut buffer = [0u8; 4];
+        let mut utf8 = String::new();
+        for (index, byte) in character.encode_utf8(&mut buffer).bytes().enumerate() {
+            if index > 0 { utf8.push(' '); }
+            utf8.push_str(format!("{:02X}", byte).as_str());
+        }
+        let numeral = numeral_of(character as u32);
+        let lookalikes = if selected == 1 { candidates(character) } else { &[] };
+        letters.push(Letter {
+            row, letter: character, codepoint: format!("U+{:04X}", character as u32), utf8,
+            name: present(TABLES[0][known_row]),
+            numeral: if numeral == 0 { None } else { Some(numeral) },
+            case_partner: present(TABLES[partner][known_row]),
+            ipa: present(TABLES[6][known_row]), triad,
+            homoglyphs: &lookalikes[..lookalikes.len().min(3)],
+        });
+    }
+    Ok(letters)
+}

@@ -1,0 +1,11 @@
+-- Sample-style art is a separator around and between every Unicode scalar.
+from RattleGenerated.Prelude use List, [], ℕ, ◌++◌, ◌∷◌
+from Rattle.core.specs.Text.Utf8 use encode
+
+abbrev pub sample_tail : List ℕ → List ℕ
+sample_tail [] = encode 4347
+sample_tail (c ∷ rest) = encode 4347 ++ encode c ++ sample_tail rest
+
+abbrev pub sample : List ℕ → List ℕ
+sample [] = encode 4347 ++ encode 4347
+sample (c ∷ rest) = sample_tail (c ∷ rest)

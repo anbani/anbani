@@ -1,0 +1,57 @@
+-- Clean, search and modern normalization profiles over Unicode scalars.
+from Prim.Native.Nat use zero, suc
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, drop, eqb, false, leb, length, true, ℕ,
+    ◌&&◌, ◌++◌, ◌||◌, ◌∷◌
+from Rattle.core.specs.Text.Utf8 use encode_all
+from Rattle.anbani.specs.Letters use mkhedruli, mtavruli, asomtavruli, nuskhuri
+use Rattle.anbani.specs.Alphabet as alphabet
+from Rattle.anbani.specs.Morse use prefix
+
+abbrev pub is_invisible : ℕ → Bool
+is_invisible c =
+    eqb c 173 || eqb c 847 || (leb 8203 c && leb c 8207) ||
+    (leb 8234 c && leb c 8238) || eqb c 8288 || (leb 8294 c && leb c 8297) ||
+    eqb c 65279
+
+abbrev pub is_apostrophe_variant : ℕ → Bool
+is_apostrophe_variant c =
+    eqb c 8217 || eqb c 700 || eqb c 96 || eqb c 180 || eqb c 699
+
+abbrev pub ranges : ℕ → List (ℕ × ℕ) → Bool
+ranges _ [] = false
+ranges c (entry ∷ rest) = (leb entry.0 c && leb c entry.1) || ranges c rest
+
+abbrev pub fold : ℕ → List ℕ
+fold c =
+    cond (ranges c mkhedruli) [ c ]
+      (cond (ranges c mtavruli) (alphabet.letter_chars 2 1 c)
+        (cond (ranges c asomtavruli) (alphabet.letter_chars 3 1 c)
+          (cond (ranges c nuskhuri) (alphabet.letter_chars 4 1 c) [ c ])))
+
+abbrev pub clean_char : Bool → ℕ → List ℕ
+clean_char search c =
+    cond (eqb c 160 || eqb c 8239) [ 32 ]
+      (cond (is_apostrophe_variant c) [ 39 ]
+        (cond (is_invisible c) [] (cond search (fold c) [ c ])))
+
+abbrev pub clean : Bool → List ℕ → List ℕ
+clean _ [] = []
+clean search (c ∷ rest) = clean_char search c ++ clean search rest
+
+abbrev pub modernise : ℕ → List ℕ → List ℕ
+modernise zero _ = []
+modernise (suc _) [] = []
+modernise (suc fuel) (c ∷ rest) =
+    cond (eqb c 4317 && prefix [ 4339 ] rest)
+      ([4323] ++ modernise fuel (drop 1 rest))
+      ((cond (eqb c 4337) [4308]
+        (cond (eqb c 4338) [4312]
+          (cond (eqb c 4339) [4309, 4312]
+            (cond (eqb c 4340) [4334] (cond (eqb c 4341) [4317] [c]))))
+      ++ modernise fuel rest)
+
+abbrev pub normalize : ℕ → List ℕ → List ℕ
+normalize mode chars =
+    let cleaned = clean (cond (eqb mode 0) false true) chars in
+    encode_all (cond (eqb mode 2) (modernise (length cleaned) cleaned) cleaned)

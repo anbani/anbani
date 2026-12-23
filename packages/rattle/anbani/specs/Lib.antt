@@ -13,6 +13,13 @@ pub mod Preprocessing
 pub mod Statistics
 pub mod LetterNumbersData
 pub mod LetterNumbers
+pub mod Normalize
+pub mod NumbersData
+pub mod Numbers
+pub mod LegacyData
+pub mod Legacy
+pub mod Phon
+pub mod Art
 
 from Rattle.anbani.specs.Letters use mkhedruli, mtavruli, asomtavruli, nuskhuri, latin, cyrillic, braille, numerals
 from Rattle.core.specs.Text.Utf8 use Encodes

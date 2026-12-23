@@ -3,6 +3,7 @@
 #![targets("x86_64-linux")]
 
 use std::io::Read;
+mod morph_json;
 
 fn append_json_string(output: &mut String, text: &str) {
     output.push('"');
@@ -178,6 +179,309 @@ fn dispatch(operation: &str, text: &str, arguments: &[String]) -> u8 {
                 Err(error) => { eprintln!("invalid Morse token {}", error.token); 2 }
             }
         }
+        "art.render" => {
+            if arguments.len() != 1 { return 2; }
+            match anbani::art::font(arguments[0].as_str()) {
+                Ok(font) => { print_json_string(anbani::art::render(font, text).as_str()); 0 }
+                Err(_) => 2,
+            }
+        }
+        "art.homoglyph" => {
+            if arguments.len() != 1 { return 2; }
+            let rank = match arguments[0].parse::<usize>() {
+                Ok(value) => value,
+                Err(_) => return 2,
+            };
+            let output = anbani::art::homoglyph::fuzz(text, anbani::art::homoglyph::Pick::Rank(rank));
+            print_json_string(output.text.as_str());
+            0
+        }
+        "art.alphabet" => {
+            if !arguments.is_empty() { return 2; }
+            match anbani::art::alphabet(text) {
+                Ok(letters) => {
+                    let mut output = String::new();
+                    for letter in letters { output.push(letter.letter); }
+                    print_json_string(output.as_str());
+                    0
+                }
+                Err(_) => 2,
+            }
+        }
+        "art.ansi" => {
+            use anbani::art::colour::{self, Direction, Palette};
+            if arguments.len() != 3 { return 2; }
+            let direction = if arguments[1] == "vertical" { Direction::Vertical } else { Direction::Horizontal };
+            let palette = match arguments[2].as_str() {
+                "16" => Palette::Ansi16,
+                "256" => Palette::Ansi256,
+                _ => Palette::TrueColor,
+            };
+            match colour::gradient(arguments[0].as_str(), direction) {
+                Ok(gradient) => { print_json_string(colour::ansi(text, &gradient, palette).as_str()); 0 }
+                Err(_) => 2,
+            }
+        }
+        "art.html" => {
+            use anbani::art::colour::{self, Direction};
+            if arguments.len() != 1 { return 2; }
+            if arguments[0] == "--no-gradient" {
+                print_json_string(colour::html(text, None).as_str());
+                return 0;
+            }
+            let spec = match arguments[0].strip_prefix("--gradient=") {
+                Some(value) => value,
+                None => return 2,
+            };
+            match colour::gradient(spec, Direction::Horizontal) {
+                Ok(gradient) => { print_json_string(colour::html(text, Some(&gradient)).as_str()); 0 }
+                Err(_) => 2,
+            }
+        }
+        "morph.decline" => {
+            let options = match morph_json::noun_options(arguments) {
+                Some(value) => value,
+                None => return 2,
+            };
+            match anbani::morph::decline(text, &options) {
+                Ok(value) => { println!("{}", morph_json::declension(&value)); 0 }
+                Err(_) => 2,
+            }
+        }
+        "morph.oblique_candidates" => {
+            if !arguments.is_empty() { return 2; }
+            print_words(&anbani::morph::oblique_candidates(text));
+            0
+        }
+        "morph.segment" | "morph.analyze" => {
+            let count = if arguments.is_empty() || (arguments.len() == 1 && arguments[0] == "null") {
+                if operation == "morph.segment" { 5 } else { 3 }
+            } else if arguments.len() == 1 {
+                match arguments[0].parse::<usize>() {
+                    Ok(value) => value,
+                    Err(_) => return 2,
+                }
+            } else { return 2; };
+            if operation == "morph.segment" {
+                println!("{}", morph_json::segmentations(&anbani::morph::segment(text), count));
+            } else {
+                println!("{}", morph_json::analyses(&anbani::morph::analyze(text, count)));
+            }
+            0
+        }
+        "morph.conjugate" => {
+            if !arguments.is_empty() { return 2; }
+            match anbani::morph::conjugate(text) {
+                Some(value) => println!("{}", morph_json::paradigm(&value)),
+                None => println!("null"),
+            }
+            0
+        }
+        "lorem.sentences" | "lorem.paragraphs" | "lorem.names" => {
+            let count = match text.parse::<usize>() {
+                Ok(value) if value <= 10000 => value,
+                _ => return 2,
+            };
+            if operation == "lorem.paragraphs" {
+                if arguments.len() < 2 || arguments.len() > 3 { return 2; }
+                let paragraphs = match arguments[0].parse::<usize>() {
+                    Ok(value) if value <= 10000 => value,
+                    _ => return 2,
+                };
+                let seed = match arguments[1].parse::<u64>() {
+                    Ok(value) => value,
+                    Err(_) => return 2,
+                };
+                let newline = if arguments.len() == 3 { arguments[2].as_str() } else { "\n" };
+                let mut generator = anbani::lorem::Lorem::seeded(seed);
+                print_json_string(generator.paragraphs(count, paragraphs, newline).as_str());
+                return 0;
+            }
+            if arguments.len() != 1 { return 2; }
+            let seed = match arguments[0].parse::<u64>() {
+                Ok(value) => value,
+                Err(_) => return 2,
+            };
+            let mut generator = anbani::lorem::Lorem::seeded(seed);
+            if operation == "lorem.names" {
+                print_words(&generator.names(count));
+            } else {
+                print_json_string(generator.sentences(count).as_str());
+            }
+            0
+        }
+        "phon.syllables" => {
+            if !arguments.is_empty() { return 2; }
+            let mut words = Vec::new();
+            for syllable in anbani::phon::syllables(text) {
+                words.push(String::from(syllable));
+            }
+            print_words(&words);
+            0
+        }
+        "phon.hyphenate" => {
+            let mut options = anbani::phon::Hyphenation::default();
+            if arguments.len() == 1 {
+                match arguments[0].as_str() {
+                    "true" => options.keep_harmonic = true,
+                    "false" => options.keep_harmonic = false,
+                    _ => return 2,
+                }
+            } else if !arguments.is_empty() { return 2; }
+            print_json_string(anbani::phon::hyphenate(text, &options).as_str());
+            0
+        }
+        "phon.ipa" | "phon.ssml" => {
+            let mut options = anbani::phon::Ipa::default();
+            if arguments.len() == 1 && operation == "phon.ipa" {
+                match arguments[0].as_str() {
+                    "true" => options.narrow = true,
+                    "false" => options.narrow = false,
+                    _ => return 2,
+                }
+            } else if !arguments.is_empty() { return 2; }
+            let output = if operation == "phon.ipa" {
+                anbani::phon::ipa(text, options)
+            } else {
+                anbani::phon::ssml(text, options)
+            };
+            print_json_string(output.as_str());
+            0
+        }
+        "legacy.decode" | "legacy.relayout" => {
+            if arguments.len() != 1 {
+                eprintln!("legacy operation requires exactly one mode");
+                return 2;
+            }
+            let value = if operation == "legacy.decode" {
+                match anbani::legacy::Encoding::parse(arguments[0].as_str()) {
+                    Some(mode) => anbani::legacy::decode(text, mode),
+                    None => { eprintln!("unknown legacy encoding"); return 2; }
+                }
+            } else {
+                match anbani::legacy::Layout::parse(arguments[0].as_str()) {
+                    Some(mode) => anbani::legacy::relayout(text, mode),
+                    None => { eprintln!("unknown keyboard layout"); return 2; }
+                }
+            };
+            print_json_string(value.as_str());
+            0
+        }
+        "legacy.decode_auto" => {
+            if !arguments.is_empty() {
+                eprintln!("unexpected argument");
+                return 2;
+            }
+            print_json_string(anbani::legacy::decode_auto(text).0.as_str());
+            0
+        }
+        "core.normalize" => {
+            if arguments.len() != 1 {
+                eprintln!("normalization requires a profile");
+                return 2;
+            }
+            let profile = match anbani::normalize::Profile::parse(arguments[0].as_str()) {
+                Some(value) => value,
+                None => { eprintln!("unknown normalization profile"); return 2; }
+            };
+            print_json_string(anbani::normalize::normalize(text, profile).as_str());
+            0
+        }
+        "numbers.words" | "numbers.ordinal_words" | "numbers.ordinal_digits" |
+        "numbers.money.lari_words" | "numbers.roman" | "numbers.koronikon" => {
+            if !arguments.is_empty() {
+                eprintln!("unexpected argument");
+                return 2;
+            }
+            let number = match text.trim().parse::<i64>() {
+                Ok(value) => value,
+                Err(_) => { eprintln!("expected an integer"); return 2; }
+            };
+            if operation == "numbers.koronikon" {
+                return match anbani::numbers::koronikon::from_year(number) {
+                    Ok(value) => { println!("[{},{}]", value.cycle, value.year); 0 }
+                    Err(_) => { eprintln!("invalid Koronikon year"); 2 }
+                };
+            }
+            let result = match operation {
+                "numbers.words" => anbani::numbers::words(number),
+                "numbers.ordinal_words" => anbani::numbers::ordinal_words(number),
+                "numbers.ordinal_digits" => anbani::numbers::ordinal_digits(number),
+                "numbers.money.lari_words" => anbani::numbers::money::lari_words(number),
+                _ => anbani::numbers::roman::to_roman(number),
+            };
+            match result {
+                Ok(value) => { print_json_string(value.as_str()); 0 }
+                Err(_) => { eprintln!("invalid number"); 2 }
+            }
+        }
+        "numbers.parse_words" | "numbers.parse_ordinal" => {
+            if !arguments.is_empty() {
+                eprintln!("unexpected argument");
+                return 2;
+            }
+            let result = if operation == "numbers.parse_words" {
+                anbani::numbers::parse_words(text)
+            } else {
+                anbani::numbers::parse_ordinal(text)
+            };
+            match result {
+                Ok(value) => { println!("{}", value); 0 }
+                Err(_) => { eprintln!("invalid Georgian number"); 2 }
+            }
+        }
+        "numbers.decimal_words" => {
+            if !arguments.is_empty() {
+                eprintln!("unexpected argument");
+                return 2;
+            }
+            match anbani::numbers::decimal_words(text) {
+                Ok(value) => { print_json_string(value.as_str()); 0 }
+                Err(_) => { eprintln!("invalid decimal"); 2 }
+            }
+        }
+        "numbers.fraction_words" => {
+            if arguments.len() != 1 {
+                eprintln!("fraction requires numerator and denominator");
+                return 2;
+            }
+            match (text.trim().parse::<i64>(), arguments[0].as_str().parse::<i64>()) {
+                (Ok(numerator), Ok(denominator)) => match anbani::numbers::fraction_words(numerator, denominator) {
+                    Ok(value) => { print_json_string(value.as_str()); 0 }
+                    Err(_) => { eprintln!("invalid fraction"); 2 }
+                },
+                _ => { eprintln!("invalid fraction"); 2 }
+            }
+        }
+        "numbers.date.format" => {
+            if arguments.len() != 3 {
+                eprintln!("date formatting requires year, month, day and style");
+                return 2;
+            }
+            let date = match (text.trim().parse::<i64>(), arguments[0].as_str().parse::<i64>(), arguments[1].as_str().parse::<i64>()) {
+                (Ok(year), Ok(month), Ok(day)) => match anbani::numbers::date::Date::new(year, month, day) {
+                    Ok(value) => value,
+                    Err(_) => { eprintln!("invalid date"); return 2; }
+                },
+                _ => { eprintln!("invalid date"); return 2; }
+            };
+            let style = match anbani::numbers::date::Style::parse(arguments[2].as_str()) {
+                Ok(value) => value,
+                Err(_) => { eprintln!("unknown date style"); return 2; }
+            };
+            print_json_string(anbani::numbers::date::format(date, style).as_str());
+            0
+        }
+        "numbers.date.parse" => {
+            if !arguments.is_empty() {
+                eprintln!("unexpected argument");
+                return 2;
+            }
+            match anbani::numbers::date::parse(text) {
+                Ok(value) => { print_json_string(anbani::numbers::date::format(value, anbani::numbers::date::Style::Iso).as_str()); 0 }
+                Err(_) => { eprintln!("invalid date"); 2 }
+            }
+        }
         "numbers.letters" => {
             if arguments.len() != 1 {
                 eprintln!("expected a letter-numeral convention");
@@ -289,7 +593,7 @@ fn main() -> u8 {
             0
         }
         "capabilities" => {
-            println!("{}", "[\"core.convert\",\"core.interpret\",\"core.classify\",\"nlp.expand\",\"nlp.contract\",\"nlp.expand_text\",\"nlp.contract_text\",\"nlp.georgianise\",\"nlp.latinise\",\"nlp.word_tokenize\",\"nlp.sentence_tokenize\",\"nlp.paragraph_tokenize\",\"nlp.cleanup\",\"toolkit.count\",\"toolkit.frequency\",\"toolkit.friedman\",\"toolkit.numeric_value\",\"morse.encode\",\"morse.decode\",\"numbers.letters\"]");
+            println!("{}", "[\"core.convert\",\"core.interpret\",\"core.classify\",\"nlp.expand\",\"nlp.contract\",\"nlp.expand_text\",\"nlp.contract_text\",\"nlp.georgianise\",\"nlp.latinise\",\"nlp.word_tokenize\",\"nlp.sentence_tokenize\",\"nlp.paragraph_tokenize\",\"nlp.cleanup\",\"toolkit.count\",\"toolkit.frequency\",\"toolkit.friedman\",\"toolkit.numeric_value\",\"morse.encode\",\"morse.decode\",\"numbers.words\",\"numbers.parse_words\",\"numbers.decimal_words\",\"numbers.ordinal_words\",\"numbers.ordinal_digits\",\"numbers.parse_ordinal\",\"numbers.fraction_words\",\"numbers.date.format\",\"numbers.date.parse\",\"numbers.money.lari_words\",\"numbers.letters\",\"numbers.roman\",\"numbers.koronikon\",\"core.normalize\",\"legacy.decode\",\"legacy.relayout\",\"legacy.decode_auto\",\"phon.syllables\",\"phon.hyphenate\",\"phon.ipa\",\"phon.ssml\",\"lorem.sentences\",\"lorem.paragraphs\",\"lorem.names\",\"morph.decline\",\"morph.oblique_candidates\",\"morph.segment\",\"morph.analyze\",\"morph.conjugate\",\"art.homoglyph\",\"art.alphabet\",\"art.ansi\",\"art.html\",\"art.render\"]");
             0
         }
         "call" | "call-stdin" => {

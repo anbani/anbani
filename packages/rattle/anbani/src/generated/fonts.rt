@@ -1,0 +1,48 @@
+// GENERATED from common/data/textart. Do not edit.
+use crate::art::Font;
+
+mod font_00;
+mod font_01;
+mod font_02;
+mod font_03;
+mod font_04;
+mod font_05;
+mod font_06;
+mod font_07;
+mod font_08;
+mod font_09;
+mod font_10;
+mod font_11;
+mod font_12;
+mod font_13;
+mod font_14;
+mod font_15;
+mod font_16;
+mod font_17;
+mod font_18;
+mod font_19;
+mod font_20;
+
+pub static FONTS: [Font; 21] = [
+    font_00::VALUE,
+    font_01::VALUE,
+    font_02::VALUE,
+    font_03::VALUE,
+    font_04::VALUE,
+    font_05::VALUE,
+    font_06::VALUE,
+    font_07::VALUE,
+    font_08::VALUE,
+    font_09::VALUE,
+    font_10::VALUE,
+    font_11::VALUE,
+    font_12::VALUE,
+    font_13::VALUE,
+    font_14::VALUE,
+    font_15::VALUE,
+    font_16::VALUE,
+    font_17::VALUE,
+    font_18::VALUE,
+    font_19::VALUE,
+    font_20::VALUE,
+];

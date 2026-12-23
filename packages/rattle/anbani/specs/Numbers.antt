@@ -1,0 +1,246 @@
+-- Cardinal, ordinal, fractional, Roman and calendar arithmetic models.
+from Prim.Native.Nat use zero, suc
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, not, take, true,
+    ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌||◌, ◌∷◌
+from native.List use get_or
+from Rattle.anbani.specs.NumbersData use below_20, vigesimal, hundreds, scales, roman
+from Rattle.anbani.specs.Morse use same, prefix
+
+abbrev pub i : List ℕ
+i = [ 225, 131, 152 ]
+
+abbrev pub e : List ℕ
+e = [ 225, 131, 148 ]
+
+abbrev pub me : List ℕ
+me = [ 225, 131, 155, 225, 131, 148 ]
+
+abbrev pub da : List ℕ
+da = [ 225, 131, 147, 225, 131, 144 ]
+
+abbrev pub first : List ℕ
+first = [ 225, 131, 158, 225, 131, 152, 225, 131, 160, 225, 131, 149, 225, 131, 148, 225, 131, 154, 225, 131, 152 ]
+
+abbrev pub eight_stem : List ℕ
+eight_stem = [ 225, 131, 160, 225, 131, 149 ]
+
+abbrev pub nine_stem : List ℕ
+nine_stem = [ 225, 131, 170, 225, 131, 174, 225, 131, 160 ]
+
+abbrev pub minus : List ℕ
+minus = [ 225, 131, 155, 225, 131, 152, 225, 131, 156, 225, 131, 163, 225, 131, 161, 32 ]
+
+abbrev pub thousand : List ℕ
+thousand = [ 225, 131, 144, 225, 131, 151, 225, 131, 144, 225, 131, 161 ]
+
+abbrev pub half : List ℕ
+half = [ 225, 131, 156, 225, 131, 144, 225, 131, 174, 225, 131, 148, 225, 131, 149, 225, 131, 144, 225, 131, 160, 225, 131, 152 ]
+
+abbrev pub fraction_first : List ℕ
+fraction_first = [ 225, 131, 155, 225, 131, 148, 225, 131, 148, 225, 131, 160, 225, 131, 151, 225, 131, 148, 225, 131, 147, 225, 131, 152 ]
+
+abbrev pub di : List ℕ
+di = [ 225, 131, 147, 225, 131, 152 ]
+
+abbrev pub lari : List ℕ
+lari = [ 32, 225, 131, 154, 225, 131, 144, 225, 131, 160, 225, 131, 152 ]
+
+abbrev pub tetri : List ℕ
+tetri = [ 32, 225, 131, 151, 225, 131, 148, 225, 131, 151, 225, 131, 160, 225, 131, 152 ]
+
+abbrev pub and : List ℕ
+and = [ 32, 225, 131, 147, 225, 131, 144, 32 ]
+
+abbrev pub ordinal_first : List ℕ
+ordinal_first = [ 49, 45, 225, 131, 148, 225, 131, 154, 225, 131, 152 ]
+
+abbrev pub ordinal_prefix : List ℕ
+ordinal_prefix = [ 225, 131, 155, 225, 131, 148, 45 ]
+
+abbrev pub ordinal_suffix : List ℕ
+ordinal_suffix = [ 45, 225, 131, 148 ]
+
+abbrev pub cardinal_below_100 : ℕ → List ℕ
+cardinal_below_100 n =
+    cond (ltb n 20) (get_or below_20 n [])
+      (let stem = get_or vigesimal (n / 20 - 1) [] in
+       cond (eqb (n % 20) 0) (stem ++ i) (stem ++ da ++ get_or below_20 (n % 20) []))
+
+abbrev pub cardinal_below_1000 : ℕ → List ℕ
+cardinal_below_1000 n =
+    let h = n / 100 in
+    cond (eqb h 0) (cardinal_below_100 (n % 100))
+      (let stem = get_or hundreds (h - 1) [] in
+       cond (eqb (n % 100) 0) (stem ++ i) (stem ++ [32] ++ cardinal_below_100 (n % 100)))
+
+abbrev pub scale_head : ℕ → List ℕ → List ℕ
+scale_head multiplier stem =
+    cond (ltb 1 multiplier) (cardinal_below_1000 multiplier ++ [32] ++ stem) stem
+
+abbrev pub cardinal_from : ℕ → List (ℕ × List ℕ) → List ℕ
+cardinal_from n [] = cardinal_below_1000 n
+cardinal_from n (scale ∷ rest) =
+    let multiplier = n / scale.0 in
+    let remainder = n % scale.0 in
+    cond (eqb multiplier 0) (cardinal_from remainder rest)
+      (scale_head multiplier scale.1 ++
+        cond (eqb remainder 0) i ([32] ++ cardinal_from remainder rest))
+
+abbrev pub cardinal : ℕ → Bool → Option (List ℕ)
+cardinal magnitude negative =
+    cond (leb magnitude 999999999999999999)
+      (Some (cond (eqb magnitude 0) (get_or below_20 0 [])
+        ((cond negative minus []) ++ cardinal_from magnitude scales))) None
+
+abbrev pub ends : List ℕ → List ℕ → Bool
+ends text suffix = leb (length suffix) (length text) &&
+    same (drop (length text - length suffix) text) suffix
+
+abbrev pub remove_suffix : List ℕ → List ℕ → List ℕ
+remove_suffix text suffix =
+    cond (ends text suffix) (take (length text - length suffix) text) text
+
+abbrev pub ordinal_stem : ℕ → List ℕ
+ordinal_stem n =
+    cond (eqb n 8) eight_stem
+      (cond (eqb n 9) nine_stem (remove_suffix (get_or below_20 n []) i))
+
+abbrev pub ordinal_below_100 : ℕ → List ℕ
+ordinal_below_100 n =
+    cond (eqb n 1) first
+      (cond (ltb n 20) (me ++ ordinal_stem n ++ e)
+        (let stem = get_or vigesimal (n / 20 - 1) [] in
+         cond (eqb (n % 20) 0) (me ++ stem ++ e)
+            (stem ++ da ++ me ++ ordinal_stem (n % 20) ++ e)))
+
+abbrev pub ordinal_below_1000 : ℕ → List ℕ
+ordinal_below_1000 n =
+    let h = n / 100 in
+    cond (eqb h 0) (ordinal_below_100 (n % 100))
+      (let stem = get_or hundreds (h - 1) [] in
+       cond (eqb (n % 100) 0) (me ++ stem ++ e)
+         (stem ++ [32] ++ ordinal_below_100 (n % 100)))
+
+abbrev pub without_spaces : List ℕ → List ℕ
+without_spaces [] = []
+without_spaces (b ∷ rest) = cond (eqb b 32) (without_spaces rest) (b ∷ without_spaces rest)
+
+abbrev pub ordinal_scale : ℕ → List ℕ → List ℕ
+ordinal_scale multiplier stem =
+    let joined = cond (ltb 1 multiplier) (without_spaces (cardinal_below_1000 multiplier)) [] in
+    cond (same stem thousand) (me ++ joined ++ thousand ++ e)
+      (me ++ remove_suffix joined i ++ stem ++ e)
+
+abbrev pub ordinal_from : ℕ → List (ℕ × List ℕ) → List ℕ
+ordinal_from n [] = ordinal_below_1000 n
+ordinal_from n (scale ∷ rest) =
+    let multiplier = n / scale.0 in
+    let remainder = n % scale.0 in
+    cond (eqb multiplier 0) (ordinal_from remainder rest)
+      (cond (eqb remainder 0) (ordinal_scale multiplier scale.1)
+        (scale_head multiplier scale.1 ++ [32] ++ ordinal_from remainder rest))
+
+abbrev pub ordinal : ℕ → Option (List ℕ)
+ordinal n =
+    cond (leb 1 n && leb n 999999999999999999) (Some (ordinal_from n scales)) None
+
+abbrev pub decimal_from : ℕ → ℕ → List ℕ
+decimal_from zero _ = []
+decimal_from (suc fuel) n =
+    cond (ltb n 10) [48 + n] (decimal_from fuel (n / 10) ++ [48 + n % 10])
+
+abbrev pub ordinal_digits : ℕ → Option (List ℕ)
+ordinal_digits n =
+    elim (ordinal n) [
+      Some word ↦ Some (cond (eqb n 1) ordinal_first
+          (cond (prefix me word) (ordinal_prefix ++ decimal_from 20 n)
+            (decimal_from 20 n ++ ordinal_suffix)))
+      | None ↦ None
+    ]
+
+abbrev pub fraction_word : ℕ → List ℕ
+fraction_word n =
+    cond (eqb n 2) half
+      (let word = ordinal_from n scales in
+       cond (ends word first) (remove_suffix word first ++ fraction_first) (word ++ di))
+
+abbrev pub fraction : ℕ → ℕ → Option (List ℕ)
+fraction numerator denominator =
+    cond (leb 1 numerator && leb 2 denominator &&
+          leb numerator 999999999999999999 && leb denominator 999999999999999999)
+      (Some (cond (eqb numerator 1 && eqb denominator 2) half
+        (cardinal_from numerator scales ++ [32] ++ fraction_word denominator))) None
+
+abbrev pub lari_words : ℕ → Bool → List ℕ
+lari_words magnitude negative =
+    let whole = magnitude / 100 in
+    let fraction = magnitude % 100 in
+    (cond negative minus []) ++
+    (cond (ltb 0 whole || eqb fraction 0) (cardinal_from whole scales ++ lari) []) ++
+    (cond (ltb 0 fraction)
+      ((cond (ltb 0 whole) and []) ++ cardinal_from fraction scales ++ tetri) [])
+
+abbrev pub roman_from : ℕ → ℕ → List (ℕ × List ℕ) → List ℕ
+roman_from zero _ _ = []
+roman_from (suc _) _ [] = []
+roman_from (suc fuel) n (entry ∷ rest) =
+    cond (leb entry.0 n)
+      (entry.1 ++ roman_from fuel (n - entry.0) (entry ∷ rest))
+      (roman_from fuel n rest)
+
+abbrev pub roman_encode : ℕ → Option (List ℕ)
+roman_encode n =
+    cond (leb 1 n && leb n 3999) (Some (roman_from (n + 13) n roman)) None
+
+abbrev pub roman_upper : List ℕ → List ℕ
+roman_upper [] = []
+roman_upper (b ∷ rest) =
+    (cond (leb 97 b && leb b 122) (b - 32) b) ∷ roman_upper rest
+
+abbrev pub roman_read : ℕ → List ℕ → List (ℕ × List ℕ) → Option ℕ
+roman_read zero text _ = cond (eqb (length text) 0) (Some 0) None
+roman_read (suc _) [] _ = Some 0
+roman_read (suc _) (_ ∷ _) [] = None
+roman_read (suc fuel) text (entry ∷ rest) =
+    cond (prefix entry.1 text)
+      (elim (roman_read fuel (drop (length entry.1) text) (entry ∷ rest)) [
+        Some value ↦ Some (entry.0 + value) | None ↦ None
+      ]) (roman_read fuel text rest)
+
+abbrev pub roman_decode : List ℕ → Option ℕ
+roman_decode text =
+    let upper = roman_upper text in
+    elim (roman_read (length upper + 13) upper roman) [
+      Some value ↦ elim (roman_encode value) [
+        Some encoded ↦ cond (same upper encoded) (Some value) None
+        | None ↦ None
+      ]
+      | None ↦ None
+    ]
+
+abbrev pub leap : ℕ → Bool
+leap year = eqb (year % 4) 0 && (not (eqb (year % 100) 0) || eqb (year % 400) 0)
+
+abbrev pub month_length : ℕ → ℕ → ℕ
+month_length year month =
+    cond (eqb month 2) (cond (leap year) 29 28)
+      (cond (eqb month 4 || eqb month 6 || eqb month 9 || eqb month 11) 30 31)
+
+abbrev pub valid_date : ℕ → ℕ → ℕ → Bool
+valid_date year month day =
+    leb 1 year && leb year 9999 && leb 1 month && leb month 12 &&
+    leb 1 day && leb day (month_length year month)
+
+abbrev pub prior_months : ℕ → ℕ → ℕ
+prior_months _ zero = 0
+prior_months year (suc month) = month_length year (month + 1) + prior_months year month
+
+abbrev pub weekday : ℕ → ℕ → ℕ → ℕ
+weekday year month day =
+    let prior = year - 1 in
+    (prior * 365 + prior / 4 - prior / 100 + prior / 400 +
+      prior_months year (month - 1) + day - 1) % 7
+
+abbrev pub koronikon : ℕ → ℕ × ℕ
+koronikon year = ((year + 5603) / 532 + 1, (year + 5603) % 532 + 1)

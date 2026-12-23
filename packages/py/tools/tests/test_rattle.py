@@ -123,6 +123,56 @@ class RattleDataTests(unittest.TestCase):
                 orders = [len(str(value)) for value in summands]
                 self.assertEqual(orders, sorted(set(orders), reverse=True))
 
+    def test_legacy_tables_match_the_canonical_rust_data(self):
+        from generators import legacy
+        source = REPO_ROOT / "common/data/legacy"
+        decoded, layouts = rattle.legacy_maps(source)
+        actual = {(mode, scalar): target for mode, scalar, target in decoded}
+        for mode, column in enumerate((1, 3, 2)):
+            for row in legacy.rows(source, "fonts.tsv"):
+                if row[column] != "-":
+                    self.assertEqual(actual[mode, ord(row[0])], ord(row[column]))
+        for mode, column in enumerate((1, 2, 3), 4):
+            for index, row in enumerate(legacy.rows(source, "codepages.tsv")):
+                scalar = 0xFFFD if row[column] == "-" else int(row[column][2:], 16)
+                self.assertEqual(actual[mode, index + 128], scalar)
+        self.assertEqual(len(actual), len(decoded))
+        self.assertEqual(len({(mode, source) for mode, source, _ in layouts}), len(layouts))
+        generated = rattle.render(REPO_ROOT)[rattle.LEGACY_OUT].decode()
+        for name in ("KA", "EN"):
+            data = generated.split(f"pub static {name}_TRIGRAM_DATA:", 1)[1].split("= [", 1)[1].split("];", 1)[0]
+            values = bytes(int(value) for value in re.findall(r"[0-9]+", data))
+            reference = REPO_ROOT / f"packages/rs/crates/anbani-core/src/legacy/{name.lower()}3.bin"
+            self.assertEqual(values, reference.read_bytes())
+
+    def test_hyphenation_pattern_data_matches_rust(self):
+        from generators import hyphenation
+        path = next(iter(hyphenation.render(REPO_ROOT)))
+        rust = (REPO_ROOT / path).read_bytes()
+        native = (REPO_ROOT / "packages/rattle/anbani/src/generated/hyph_ka.rt").read_bytes()
+        self.assertEqual(native, rust)
+
+    def test_rattle_art_and_morphology_retain_all_generated_entries(self):
+        from generators import art, morphology
+        root = REPO_ROOT
+        fonts = (root / art.ART / "fonts.rs").read_text()
+        expected_fonts = re.findall(r"(?ms)^    (Font \{.*?^    \] \}),", fonts)
+        actual_fonts = []
+        for path, data in sorted(rattle.art_files(root).items()):
+            self.assertLess(len(data), 500_000)
+            if path.parent.name == "fonts":
+                actual_fonts.append(data.decode().split("pub const VALUE: Font = ", 1)[1].removesuffix(";\n"))
+        self.assertEqual(actual_fonts, expected_fonts)
+        reference = next(iter(morphology.render(root).values())).decode()
+        expected_cells = reference.split("pub static CELLS:", 1)[1].split("= [", 1)[1].split("];", 1)[0].splitlines()
+        expected_cells = [line.strip() for line in expected_cells if line.strip()]
+        actual_cells = []
+        for path, data in sorted(rattle.morphology_files(root).items()):
+            self.assertLess(len(data), 500_000)
+            if path.parent.name == "paradigms":
+                actual_cells.extend(line.strip() for line in data.decode().splitlines() if line.strip().startswith('"'))
+        self.assertEqual(actual_cells, expected_cells)
+
     def test_rattle_generated_bytes_are_current(self):
         for path, expected in rattle.render(REPO_ROOT).items():
             self.assertEqual((REPO_ROOT / path).read_bytes(), expected)
@@ -147,8 +197,9 @@ class RattleConformanceTests(unittest.TestCase):
         vectors = dict((name, data["vectors"]) for name, data in selected)
         self.assertEqual({v["id"] for v in vectors["golden.json"]}, set(self.support["operations"]))
         self.assertEqual(len(vectors["golden.json"]), 124)
-        self.assertEqual([v["id"] for v in vectors["golden-rs.json"]], ["numbers.letters", "numbers.letters"])
-        self.assertEqual(vectors["golden-art.json"], [])
+        self.assertEqual({v["id"] for v in vectors["golden-rs.json"]}, set(self.support["extended_operations"]))
+        self.assertEqual(len(vectors["golden-rs.json"]), 83)
+        self.assertEqual(len(vectors["golden-art.json"]), 438)
 
     def test_alphabet_preview_selects_72_non_morse_vectors(self):
         support = {**self.support, "status": "preview", "conversion_scope": "non-morse",
@@ -173,7 +224,7 @@ class RattleConformanceTests(unittest.TestCase):
         self.assertEqual(command_arguments("core.convert", ["ა", "mkhedruli", "shanidziseuli", {"verse": True, "sentence_caps": False}]),
                          ["ა", "mkhedruli", "shanidziseuli", "--verse", "--no-sentence-caps"])
         self.assertEqual(command_arguments("core.convert", ["ა", "mkhedruli", "shanidziseuli", {"verse": "yes"}])[-1], "--invalid-option")
-        with patch("rattle_conformance.subprocess.run", return_value=subprocess.CompletedProcess([], 0, json.dumps(self.support["operations"] + self.support["extended_operations"] + self.support["art_operations"]), "")):
+        with patch("rattle_conformance.subprocess.run", return_value=subprocess.CompletedProcess([], 0, json.dumps(sorted(set(self.support["operations"] + self.support["extended_operations"] + self.support["art_operations"]))), "")):
             verify_capabilities(Path("/abs/anbani-rattle"), self.support)
         with patch("rattle_conformance.subprocess.run", return_value=subprocess.CompletedProcess([], 0, '[]', "")):
             with self.assertRaisesRegex(ValueError, "differ"):
@@ -194,6 +245,13 @@ class RattleConformanceTests(unittest.TestCase):
             call_cli(Path("/abs/anbani-rattle"), "core.classify", ["ა\0\n"])
         process.assert_called_once_with(["/abs/anbani-rattle", "call-stdin", "core.classify"], input="ა\0\n",
                                         capture_output=True, encoding="utf-8", timeout=60, check=False)
+
+    def test_art_and_noun_options_use_lossless_transport(self):
+        self.assertEqual(command_arguments("art.render", ["Anbani Braille", "ა\0ბ"]), ["ა\0ბ", "Anbani Braille"])
+        self.assertEqual(command_arguments("art.html", ["a<b", None]), ["a<b", "--no-gradient"])
+        self.assertEqual(command_arguments("art.html", ["a<b", "null"]), ["a<b", "--gradient=null"])
+        self.assertEqual(command_arguments("morph.decline", ["ანა", {"proper": True, "plural": False, "stem": "whole"}]),
+                         ["ანა", "--proper", "--no-plural", "--stem=whole"])
 
     def test_exhaustive_sweep_comparison_counts_and_hashes_actual_bytes(self):
         import hashlib

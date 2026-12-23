@@ -23,7 +23,7 @@ pub enum ConversionError {
 }
 
 #[total]
-fn canonical(name: &str) -> &str
+pub(crate) fn canonical(name: &str) -> &str
     ensures { result.now ≡ conversion.canonical name.now }
 {
     for entry in &ALIASES {

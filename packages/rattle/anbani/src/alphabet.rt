@@ -18,7 +18,7 @@ fn find_in(source: usize, scalar: u32, entries: &[(usize, u32, usize)]) -> Optio
 }
 
 #[total]
-fn find_index(source: usize, scalar: u32) -> Option<usize>
+pub(crate) fn find_index(source: usize, scalar: u32) -> Option<usize>
     ensures { result ≡ alphabet.find source scalar }
 {
     find_in(source, scalar, &SOURCE_INDEX)

@@ -1,0 +1,154 @@
+//! Numbers in Georgian: cardinals and ordinals in words both ways, fractions, decimals, digit ordinals (`მე-5`,
+//! `21-ე`), dates, lari amounts, letter numerals under named conventions, Roman numerals and Koronikon years.
+//!
+//! Every rule is sourced: the State Language Department norm on numeral spelling (2019)
+//! first, CLDR 48 for names and patterns, W3C CSS Counter Styles for the additive systems. Where they disagree the
+//! norm wins and the CLDR spelling is still read back.
+
+mod cardinal;
+pub mod date;
+pub mod koronikon;
+pub use crate::letter_numbers as letters;
+pub mod money;
+mod ordinal;
+pub mod roman;
+
+
+use crate::normalize::{self, Profile};
+
+pub use cardinal::{decimal_words, format_number, parse_words, words, MAX};
+pub use ordinal::{fraction_words, ordinal_digits, ordinal_words, parse_fraction, parse_ordinal};
+
+/// What a number operation refused, with the reason in words.
+#[derive(Drop, Debug, Clone, PartialEq, Eq)]
+pub enum NumberError {
+    /// A value outside what the operation covers (`range` names it).
+    OutOfRange {
+        /// The value as given.
+        value: String,
+        /// The covered range, e.g. `1..=19999`.
+        range: &'static str,
+    },
+    /// Text that does not read as a Georgian number of the requested kind.
+    NotANumber {
+        /// The text as given.
+        text: String,
+        /// What was expected or what broke.
+        reason: &'static str,
+    },
+    /// A digit ordinal written on the wrong side (`მე-21` for `21-ე`).
+    WrongOrdinalForm {
+        /// The text as given.
+        got: String,
+        /// The spelling the norm asks for.
+        expected: String,
+    },
+    /// A date that does not exist or does not parse.
+    InvalidDate {
+        /// The text or value as given.
+        text: String,
+        /// What was expected or what broke.
+        reason: &'static str,
+    },
+    /// A letter-numeral convention other than `classic` / `classic-u`.
+    UnknownConvention(String),
+    /// A date style name that is not one of [`date::Style`].
+    UnknownStyle(String),
+}
+
+pub type Error = NumberError;
+
+#[total]
+fn not_a_number<T>(text: &str, reason: &'static str) -> Result<T, Error> {
+    Err(NumberError::NotANumber { text: text.into(), reason }.into())
+}
+
+#[total]
+fn fold(text: &str) -> String {
+    let folded = normalize::normalize(text, Profile::SEARCH);
+    String::from(folded.trim())
+}
+
+/// What [`read`] found in a text.
+#[derive(Drop, Debug, Clone, PartialEq, Eq)]
+pub enum Reading {
+    /// Digits (`2026`, `-5`, `1 234`).
+    Digits(i64),
+    /// Cardinal words (`ოცდაერთი`).
+    Cardinal(i64),
+    /// Ordinal words (`ოცდამეერთე`, `პირველი`).
+    Ordinal(i64),
+    /// A digit ordinal (`21-ე`, `მე-5`, `1-ელი`).
+    OrdinalDigits(i64),
+    /// A fraction in words (`სამი მეოთხედი` = 3 / 4).
+    Fraction(i64, i64),
+    /// A decimal in digits (`-12,05`): sign, integer part, the fraction digits as written.
+    Decimal {
+        /// A leading minus.
+        negative: bool,
+        /// The integer part.
+        int: i64,
+        /// The digits after the comma.
+        frac: String,
+    },
+}
+
+/// Tell digits, cardinal words, ordinal words, digit ordinals, fractions and decimals apart and read the value.
+/// Letter numerals are never guessed here: use [`letters::from_letters`].
+///
+/// # Errors
+/// `NotANumber` when no reading fits; a digit ordinal on the wrong side is `WrongOrdinalForm`.
+#[total]
+pub fn read(text: &str) -> Result<Reading, Error> {
+    let t = fold(text);
+    if let Some(n) = cardinal::parse_digits(&t) {
+        return Ok(Reading::Digits(n?));
+    }
+    if let Some(d) = cardinal::parse_decimal_digits(&t) {
+        let (negative, int, frac) = d?;
+        return Ok(Reading::Decimal { negative, int, frac });
+    }
+    if t.chars().any(|c| c.is_ascii_digit()) {
+        return ordinal::parse_ordinal_digits(&t).map(Reading::OrdinalDigits);
+    }
+    if let Ok(n) = parse_words(&t) {
+        return Ok(Reading::Cardinal(n));
+    }
+    if let Ok(n) = ordinal::parse_ordinal_words(&t) {
+        return Ok(Reading::Ordinal(n));
+    }
+    if let Ok((n, d)) = parse_fraction(&t) {
+        return Ok(Reading::Fraction(n, d));
+    }
+    not_a_number(text, "no cardinal, ordinal, fraction or digit reading fits")
+}
+
+
+#[test]
+fn number_and_calendar_examples() {
+    assert_eq!(words(2500).unwrap().as_str(), "ორი ათას ხუთასი");
+    assert_eq!(words(1000).unwrap().as_str(), "ათასი");
+    assert_eq!(parse_words("ორი ათას ხუთასი").unwrap(), 2500);
+    assert_eq!(decimal_words("12,05").unwrap().as_str(), "თორმეტი მძიმე ნული ხუთი");
+    assert_eq!(ordinal_words(1).unwrap().as_str(), "პირველი");
+    assert_eq!(ordinal_words(21).unwrap().as_str(), "ოცდამეერთე");
+    assert_eq!(ordinal_words(102).unwrap().as_str(), "ას მეორე");
+    assert_eq!(ordinal_words(2000).unwrap().as_str(), "მეორიათასე");
+    assert_eq!(ordinal_digits(7).unwrap().as_str(), "მე-7");
+    assert_eq!(ordinal_digits(27).unwrap().as_str(), "27-ე");
+    assert!(parse_ordinal("მე-21").is_err());
+    assert_eq!(fraction_words(3, 4).unwrap().as_str(), "სამი მეოთხედი");
+    assert_eq!(fraction_words(1, 2).unwrap().as_str(), "ნახევარი");
+    let date = date::Date::new(2026, 10, 25).unwrap();
+    assert_eq!(date::format(date, date::Style::Official).as_str(), "2026 წლის 25 ოქტომბერი");
+    assert_eq!(date::format(date, date::Style::Words).as_str(), "ორი ათას ოცდაექვსი წლის ოცდახუთი ოქტომბერი");
+    assert_eq!(date::parse("2026 წლის 25 ოქტომბრის").unwrap(), date);
+    assert!(date::Date::new(2026, 2, 29).is_err());
+    assert_eq!(money::lari_words(123450).unwrap().as_str(), "ათას ორას ოცდათოთხმეტი ლარი და ორმოცდაათი თეთრი");
+    assert_eq!(roman::to_roman(2026).unwrap().as_str(), "MMXXVI");
+    assert_eq!(roman::from_roman("mmxxvi").unwrap(), 2026);
+    assert!(roman::from_roman("IIII").is_err());
+    let cycle = koronikon::from_year(1001).unwrap();
+    assert_eq!(cycle.cycle, 13);
+    assert_eq!(cycle.year, 221);
+}
