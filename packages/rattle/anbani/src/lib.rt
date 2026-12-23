@@ -1,6 +1,7 @@
 #![targets("x86_64-linux")]
 
 mod generated;
+pub(crate) mod alphabet;
 pub mod numerals;
 pub mod script;
 

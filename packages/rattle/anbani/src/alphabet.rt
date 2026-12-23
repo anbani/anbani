@@ -1,0 +1,63 @@
+//! Canonical positional conversion, used by unicameral and bicameral styles.
+use crate::generated::alphabet::{SOURCE_INDEX, TABLES};
+
+ghost { use Rattle.anbani.specs.Alphabet as alphabet };
+ghost { from Rattle.core.specs.Text.Utf8 use Encodes };
+
+#[total]
+fn find_in(source: usize, scalar: u32, entries: &[(usize, u32, usize)]) -> Option<usize>
+    ensures { result ≡ alphabet.find_in source scalar entries.now }
+{
+    for entry in entries {
+        if entry.0 == source && entry.1 == scalar {
+            return Some(entry.2);
+        }
+    }
+    None
+}
+
+#[total]
+fn find_index(source: usize, scalar: u32) -> Option<usize>
+    ensures { result ≡ alphabet.find source scalar }
+{
+    find_in(source, scalar, &SOURCE_INDEX)
+}
+
+#[total]
+pub(crate) fn append_letter(output: &mut String, character: char, source: usize, target: usize)
+    ensures { output.new ≡ output.old ++ alphabet.letter source target character }
+{
+    if let Some(index) = find_index(source, character as u32) {
+        if let Some(table) = TABLES.get(target) {
+            if let Some(value) = table.get(index) {
+                if !value.is_empty() {
+                    output.push_str(*value);
+                    return;
+                }
+            }
+        }
+    }
+    output.push(character);
+}
+
+#[total]
+pub(crate) fn convert_unicameral(text: &str, source: usize, target: usize) -> String
+    ensures {
+        (characters : List ℕ) → Encodes characters text.now
+          → result ≡ alphabet.convert source target characters
+    }
+{
+    let mut output = String::new();
+    for character in text.chars() {
+        append_letter(&mut output, character, source, target);
+    }
+    output
+}
+
+#[test]
+fn positional_examples() {
+    // The canonical table order has Mkhedruli at 1, Mtavruli at 2 and Asomtavruli at 3.
+    assert_eq!(convert_unicameral("ანბანი", 1, 2).as_str(), "ᲐᲜᲑᲐᲜᲘ");
+    assert_eq!(convert_unicameral("ჶო", 1, 3).as_str(), "ჶႭ");
+    assert_eq!(convert_unicameral("ა̈ ა̄̈ უ̂", 1, 2).as_str(), "Ა̈ Ა̄̈ Უ̂");
+}

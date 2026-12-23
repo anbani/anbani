@@ -1,4 +1,6 @@
 pub mod Letters
+pub mod AlphabetData
+pub mod Alphabet
 
 from Rattle.anbani.specs.Letters use mkhedruli, mtavruli, asomtavruli, nuskhuri, latin, cyrillic, braille, numerals
 from Rattle.core.specs.Text.Utf8 use Encodes

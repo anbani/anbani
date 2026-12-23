@@ -1,0 +1,36 @@
+-- Byte-level semantics of canonical positional character conversion.
+from Rattle.anbani.specs.AlphabetData use source_index, tables
+from Rattle.core.specs.Text.Utf8 use Encodes, encode
+from RattleGenerated.Prelude use List, None, Option, Some, [], Bool, cond, eqb, ℕ, ◌&&◌, ◌++◌, ◌∷◌, ◌≡◌
+from native.List use get_or, length
+
+abbrev pub find_in : ℕ → ℕ → List (ℕ × ℕ × ℕ) → Option ℕ
+find_in _ _ [] = None
+find_in source code (entry ∷ rest) =
+    cond (eqb source entry.0 && eqb code entry.1) (Some entry.2) (find_in source code rest)
+
+abbrev pub find : ℕ → ℕ → Option ℕ
+find source code = find_in source code source_index
+
+abbrev pub letter : ℕ → ℕ → ℕ → List ℕ
+letter source target code =
+    elim (find source code) [
+        None ↦ encode code
+      | Some index ↦
+          let value = get_or (get_or tables target []) index [] in
+          cond (eqb (length value) 0) (encode code) value
+    ]
+
+abbrev pub convert : ℕ → ℕ → List ℕ → List ℕ
+convert _ _ [] = []
+convert source target (code ∷ rest) = letter source target code ++ convert source target rest
+
+abbrev pub map_bytes : (ℕ → List ℕ) → List ℕ → List ℕ
+map_bytes _ [] = []
+map_bytes mapper (c ∷ rest) = mapper c ++ map_bytes mapper rest
+
+abbrev pub ByteAccumulator : (ℕ → List ℕ) → List ℕ → List ℕ → List ℕ → Type 0
+ByteAccumulator mapper original remaining output =
+    (characters : List ℕ) → Encodes characters original →
+    (later : List ℕ) × Encodes later remaining ×
+    (output ++ map_bytes mapper later ≡ map_bytes mapper characters)

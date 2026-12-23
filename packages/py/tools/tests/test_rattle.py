@@ -37,6 +37,17 @@ class RattleDataTests(unittest.TestCase):
                     expected.setdefault(ord(char), int(numeral))
         self.assertEqual(dict(rattle.numeral_table(tables)), expected)
 
+    def test_positional_source_table_preserves_first_occurrences(self):
+        from generators.tables import SCRIPT_KEYS, SOURCES
+        alphabets = json.loads((REPO_ROOT / "common/data/scripts/letters.json").read_text())["alphabets"]
+        index = {(source, scalar): position for source, scalar, position in rattle.source_index(alphabets)}
+        for source in SOURCES:
+            values = alphabets[source]
+            for value in values:
+                if len(value) == 1:
+                    self.assertEqual(index[SCRIPT_KEYS.index(source), ord(value)], values.index(value))
+        self.assertEqual(len(index), len(rattle.source_index(alphabets)))
+
     def test_rattle_generated_bytes_are_current(self):
         for path, expected in rattle.render(REPO_ROOT).items():
             self.assertEqual((REPO_ROOT / path).read_bytes(), expected)

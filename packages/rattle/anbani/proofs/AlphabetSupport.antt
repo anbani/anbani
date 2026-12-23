@@ -1,0 +1,34 @@
+-- Byte-output accumulator for positional conversion, using the scalar iterator's UTF-8 contract.
+from RattleGenerated.Prelude use List, [], ℕ, ◌++◌, ◌∷◌, ◌≡◌
+from Rattle.core.specs.Text.Utf8 use Encodes, IsFirst
+from Rattle.anbani.crate.proofs.Support use encoded-first, encoded-empty
+use Rattle.anbani.specs.Alphabet as alphabet
+from Rattle.anbani.specs.Alphabet use map_bytes, ByteAccumulator
+from std.List use append-nil, append_assoc
+from std.Path use ap, refl, sym, ◌∙◌
+
+pub bytes-start : (mapper : ℕ → List ℕ) (bytes : List ℕ) → ByteAccumulator mapper bytes bytes []
+bytes-start mapper bytes characters encoded = (characters, encoded, refl)
+
+pub bytes-step : (mapper : ℕ → List ℕ) (original remaining output : List ℕ) (c : ℕ) (rest : List ℕ) →
+    ByteAccumulator mapper original remaining output → IsFirst remaining c rest →
+    ByteAccumulator mapper original rest (output ++ mapper c)
+bytes-step mapper original remaining output c rest invariant first characters encoded =
+    let old = invariant characters encoded in
+    let (later, encoded_later, same) = encoded-first old.0 remaining c rest old.1 first in
+    (later, encoded_later,
+      append_assoc output (mapper c) (map_bytes mapper later) ∙
+      ap (λ tail. output ++ map_bytes mapper tail) (sym same) ∙ old.2)
+
+pub bytes-finish : (mapper : ℕ → List ℕ) (original output : List ℕ) → ByteAccumulator mapper original [] output →
+    (characters : List ℕ) → Encodes characters original → output ≡ map_bytes mapper characters
+bytes-finish mapper original output invariant characters encoded =
+    let old = invariant characters encoded in
+    let empty = encoded-empty old.0 old.1 in
+    sym (append-nil output) ∙ ap (λ tail. output ++ map_bytes mapper tail) (sym empty) ∙ old.2
+
+pub conversion-map : (source target : ℕ) (characters : List ℕ) →
+    alphabet.convert source target characters ≡ map_bytes (alphabet.letter source target) characters
+conversion-map _ _ [] = refl
+conversion-map source target (c ∷ rest) =
+    ap (λ converted. alphabet.letter source target c ++ converted) (conversion-map source target rest)
