@@ -144,6 +144,7 @@ fn shared_tokenization_examples() {
     assert_eq!(words[1].as_str(), "მსოფლიო");
     let sentences = sentence_tokenize("ა ბ! გ დ?");
     assert_eq!(sentences.len(), 2);
+    assert_eq!(sentences[1].len(), 2);
     assert_eq!(sentences[1][0].as_str(), "გ");
     assert_eq!(paragraph_tokenize("გ ა\nბ გ").len(), 2);
     assert_eq!(cleanup("გ,  ა!").as_str(), "გ, ა!");

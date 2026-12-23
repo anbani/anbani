@@ -1,5 +1,6 @@
 //! Latin–Georgian transliteration with the canonical balanced and accurate n-gram tables.
-use crate::generated::ngrams::{BALANCED, ACCURATE};
+use crate::generated::ngrams::{balanced, accurate};
+use anbani_ngram_engine::replace_text;
 use crate::bicameral::{characters, is_space};
 
 pub const DIPHTHONGS: [(&str, &str); 12] = [
@@ -225,29 +226,6 @@ fn chevron_unwrap(text: &str) -> String {
 }
 
 #[total]
-fn replace_text(text: &str, from: &str, to: &str) -> String {
-    let mut output = String::new();
-    let mut rest = text;
-    for _step in 0..text.len() {
-        if rest.is_empty() { break; }
-        if !from.is_empty() {
-            if let Some(suffix) = rest.strip_prefix(from) {
-                output.push_str(to);
-                rest = suffix;
-                continue;
-            }
-        }
-        let mut chars = rest.chars();
-        match chars.next() {
-            Some(character) => output.push(character),
-            None => break,
-        }
-        rest = chars.as_str();
-    }
-    output
-}
-
-#[total]
 fn replace_scalar(text: &str, from: char, to: char) -> String {
     let mut output = String::new();
     for character in text.chars() {
@@ -287,20 +265,6 @@ fn letters(mut text: String, even_ambiguous: bool) -> String {
     text
 }
 
-#[total]
-fn ngrams(mut text: String, tables: &[&[(&str, &str)]]) -> String {
-    for table_index in 0..tables.len() {
-        let table = tables[table_index];
-        for pair_index in 0..table.len() {
-            let pair = table[pair_index];
-            if text.as_str().contains(pair.0) {
-                text = replace_text(text.as_str(), pair.0, pair.1);
-            }
-        }
-    }
-    text
-}
-
 /// Transliterates Latin text, retaining the canonical replacement order.
 #[total]
 pub fn georgianise(text: &str, mode: Mode) -> String {
@@ -309,10 +273,9 @@ pub fn georgianise(text: &str, mode: Mode) -> String {
         Mode::Balanced | Mode::Accurate => {
             let wrapped = chevron_wrap(decapitalise(text).as_str());
             let partially = letters(diphthongs(wrapped), false);
-            let resolved = if mode == Mode::Balanced {
-                ngrams(partially, &BALANCED)
-            } else {
-                ngrams(partially, &ACCURATE)
+            let resolved = match mode {
+                Mode::Balanced => balanced(partially),
+                _ => accurate(partially),
             };
             chevron_unwrap(resolved.as_str())
         }

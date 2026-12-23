@@ -1,4 +1,5 @@
 //! Character frequencies and Friedman index, over the standard Anbani keep class.
+use std::num::{MaybeNan, casts::FloatCast};
 
 ghost { use Rattle.anbani.specs.Statistics as statistics };
 ghost { from Rattle.core.specs.Text.Utf8 use Encodes };
@@ -69,6 +70,16 @@ pub fn count(text: &str) -> Vec<(char, u64)>
     count_normalized(upper.as_str()).entries
 }
 
+// Rattle plain integer-to-float casts require exact representation. IEEE
+// rounding is the intended behaviour for large counts and exact ratios.
+#[total]
+fn ratio_float(numerator: u128, denominator: u128) -> f64 {
+    if denominator == 0 { return 0.0; }
+    let n: MaybeNan<f64> = numerator.cast();
+    let d: MaybeNan<f64> = denominator.cast();
+    f64::from_bits((n / d).to_bits())
+}
+
 /// Relative frequencies use the full uppercased length including filtered-out scalars.
 #[total]
 pub fn frequency(text: &str) -> Vec<(char, f64)> {
@@ -76,7 +87,7 @@ pub fn frequency(text: &str) -> Vec<(char, f64)> {
     let counts = count_normalized(upper.as_str());
     let mut result = Vec::new();
     for pair in counts.entries {
-        result.push((pair.0, pair.1 as f64 / counts.length as f64));
+        result.push((pair.0, ratio_float(pair.1 as u128, counts.length as u128)));
     }
     result
 }
@@ -103,7 +114,7 @@ pub fn friedman_ratio(counts: &[(char, u64)]) -> (u128, u128)
 pub fn friedman(text: &str) -> f64 {
     let counts = count(text);
     let ratio = friedman_ratio(&counts);
-    ratio.0 as f64 / ratio.1 as f64
+    ratio_float(ratio.0, ratio.1)
 }
 
 #[test]
@@ -113,6 +124,7 @@ fn shared_statistics_examples() {
     assert_eq!(counts[0], ('Ა', 1));
     assert_eq!(counts[1], ('Ბ', 2));
     let freq = frequency("აბ ბ");
+    assert_eq!(freq.len(), 2);
     assert_eq!(freq[0].1, 0.25);
     assert_eq!(freq[1].1, 0.5);
     assert_eq!(friedman_ratio(&count("ააბ")), (2, 6));

@@ -1,0 +1,36 @@
+#![targets("x86_64-linux")]
+
+//! Apply literal UTF-8 substitutions in canonical table order.
+#[total]
+pub fn replace_text(text: &str, from: &str, to: &str) -> String {
+    let mut output = String::new();
+    let mut rest = text;
+    for _step in 0..text.len() {
+        if rest.is_empty() { break; }
+        if !from.is_empty() {
+            if let Some(suffix) = rest.strip_prefix(from) {
+                output.push_str(to);
+                rest = suffix;
+                continue;
+            }
+        }
+        let mut chars = rest.chars();
+        match chars.next() {
+            Some(character) => output.push(character),
+            None => break,
+        }
+        rest = chars.as_str();
+    }
+    output
+}
+
+#[total]
+pub fn apply(mut text: String, pairs: &[(&str, &str)]) -> String {
+    for index in 0..pairs.len() {
+        let pair = pairs[index];
+        if text.as_str().contains(pair.0) {
+            text = replace_text(text.as_str(), pair.0, pair.1);
+        }
+    }
+    text
+}

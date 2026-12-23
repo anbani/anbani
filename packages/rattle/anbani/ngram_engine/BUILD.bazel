@@ -1,0 +1,7 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "anbani_ngram_engine",
+    deps = ["@rattle//library/std"],
+    visibility = ["//visibility:public"],
+)

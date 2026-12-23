@@ -32,8 +32,8 @@ def command(arguments, *, cwd, timeout=3600):
     arguments = [str(arg) for arg in arguments]
     cache = os.environ.get("RATTLE_UPSTREAM_CACHE")
     if arguments[0] == "bazel":
-        # The transliteration data makes simultaneous library and test proofs
-        # exceed the memory envelope of the qualified hosted runner.
+        # Keep the enlarged library and test proof actions from competing
+        # for memory on the qualified hosted runner.
         arguments.insert(2, f"--jobs={BAZEL_JOBS}")
         if cache and cwd == PACKAGE:
             arguments.insert(2, f"--disk_cache={cache}")
