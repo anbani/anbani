@@ -25,13 +25,18 @@ import release
 ROOT = REPO_ROOT
 PACKAGE = ROOT / "packages/rattle"
 UPSTREAM = ROOT / ".rattle-upstream/rattle"
+BAZEL_JOBS = 1
 
 
 def command(arguments, *, cwd, timeout=3600):
     arguments = [str(arg) for arg in arguments]
     cache = os.environ.get("RATTLE_UPSTREAM_CACHE")
-    if cache and cwd == PACKAGE and arguments[0] == "bazel":
-        arguments.insert(2, f"--disk_cache={cache}")
+    if arguments[0] == "bazel":
+        # The transliteration data makes simultaneous library and test proofs
+        # exceed the memory envelope of the qualified hosted runner.
+        arguments.insert(2, f"--jobs={BAZEL_JOBS}")
+        if cache and cwd == PACKAGE:
+            arguments.insert(2, f"--disk_cache={cache}")
     return run_process(arguments, cwd=cwd, timeout=timeout, check=True, capture_output=False)
 
 
@@ -155,7 +160,7 @@ def checked_build(compiler, metrics_path=None):
     build, test = release.RATTLE_CHECKED_COMMANDS
     report = {"schema": 1, "source_sha": release.git(ROOT, "rev-parse", "HEAD"),
               "compiler_sha256": compiler["compiler_sha256"], "runner_cpu_count": os.cpu_count(),
-              "runner_disk_free_bytes": shutil.disk_usage(PACKAGE).free, "measurements": {},
+              "runner_disk_free_bytes": shutil.disk_usage(PACKAGE).free, "bazel_jobs": BAZEL_JOBS, "measurements": {},
               "upstream_cache": bool(os.environ.get("RATTLE_UPSTREAM_CACHE")),
               "upstream_cache_restored": os.environ.get("RATTLE_UPSTREAM_CACHE_HIT") == "true"}
     meminfo = Path("/proc/meminfo")
@@ -253,7 +258,7 @@ def package_release(context, out, cli):
         report = {
             "schema": 1, "source_sha": context.source_sha, "version": context.version,
             "platform": "x86_64-v3-linux", "fresh_proofs": True, "upstream_commit": lock["upstream"]["commit"],
-            "upstream_proof_cache": bool(os.environ.get("RATTLE_UPSTREAM_CACHE")),
+            "upstream_proof_cache": bool(os.environ.get("RATTLE_UPSTREAM_CACHE")), "bazel_jobs": BAZEL_JOBS,
             "compiler_sha256": compiler["compiler_sha256"], "toolchain_lock_sha256": compiler["toolchain_lock_sha256"],
             "compiler_asset_sha256": compiler["asset_sha256"], "qualification_run_id": compiler["qualification_run_id"],
             "binary_sha256": release.digest(binary), "operations": sorted(operations),
