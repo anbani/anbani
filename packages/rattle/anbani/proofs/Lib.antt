@@ -1,10 +1,15 @@
-from RattleGenerated.Prelude use ThisTarget, bit_or
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use ThisTarget, bit_or, true, false
+from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 use Rattle.anbani.crate.needs {𝓁} as needs
 use Rattle.anbani.specs as specs
 use Rattle.anbani.specs.Alphabet as alphabet
+use Rattle.anbani.specs.Bicameral as bicameral
+from Rattle.core.specs.Text.Characters use characters_of
+from Rattle.core.specs.Lemmas.Text.Characters use characters_back, has_its_characters
+from Rattle.core.specs.Text.Utf8 use IsUtf8, AreScalars
+from std.List use append-nil, append_assoc, ◌++◌, ◌∷◌
 from Rattle.anbani.specs.AlphabetData use tables
 from Rattle.anbani.crate.contracts {𝓁} use generated-alphabet-TABLES-value
 from Rattle.core.contracts {𝓁} use str-RefStr-Value as Text
@@ -16,7 +21,7 @@ from std.Option use some
 from std.Logic use inl, inr
 from std.Path use ap, refl, ◌∙◌
 from Rattle.anbani.crate.proofs.Support use
-    mask-start, mask-step, mask-finish, sum-step, sum-finish, sum-overflow
+    mask-start, mask-step, mask-finish, sum-step, sum-finish, sum-overflow, encoded-first
 from Rattle.anbani.crate.proofs.AlphabetSupport use bytes-finish, bytes-step, conversion-map
 from Rattle.core.specs.Text.Utf8 use IsFirst
 from std.Path use subst, sym, ◌≡◌
@@ -152,3 +157,104 @@ alphabet-convert_unicameral-loop-character-preserved known =
     let first : IsFirst before c after = grind in
     subst (alphabet.ByteAccumulator mapper bytes after) (sym known.append_letter.ensures.value)
         (bytes-step mapper bytes before output c after known.loop-character.invariant first)
+
+pub alphabet-mapped_letter-returns-then-not-is_empty : needs.alphabet-mapped_letter-returns-then-not-is_empty-goal
+alphabet-mapped_letter-returns-then-not-is_empty known =
+    let same = cell-bytes known.args.target known.in-Some.field-0 known.in-Some-get.field-0.now
+        known.in-Some-get-2.field-0.now grind grind grind grind in
+    grind (same)
+
+pub alphabet-mapped_letter-returns : needs.alphabet-mapped_letter-returns-goal
+alphabet-mapped_letter-returns known =
+    let same : alphabet.letter known.args.source known.args.target known.args.character ≡ encode known.args.character =
+        elim known.after-match-find_index.branch [
+          | inr none ↦ grind
+          | inl found ↦
+            elim found.after-match-get.branch [
+              | inr absent ↦
+                let empty = row-missing known.args.target found.in-Some.field-0 grind in grind empty
+              | inl row ↦
+                elim row.after-match-get-in-Some.branch [
+                  | inr absent ↦
+                    let empty = cell-missing known.args.target found.in-Some.field-0 row.in-Some-get.field-0.now
+                        grind grind grind in grind empty
+                  | inl cell ↦
+                    let picked = cell-bytes known.args.target found.in-Some.field-0 row.in-Some-get.field-0.now
+                        cell.in-Some-get-2.field-0.now grind grind grind grind in grind picked
+                ]
+            ]
+        ] in
+    grind same
+
+pub alphabet-first_letter-returns-in-Some : needs.alphabet-first_letter-returns-in-Some-goal
+alphabet-first_letter-returns-in-Some known =
+    let bytes = known.in-Some.field-0.now in
+    let c = known.in-Some-next.field-0 in
+    let rest = known.borrow-next.new in
+    let first : IsFirst bytes c rest = grind in
+    let (_, _, same) = encoded-first (characters_of bytes) bytes c rest
+        (has_its_characters bytes known.chars.ensures.is_utf8) first in
+    grind same
+
+pub alphabet-first_letter-returns : needs.alphabet-first_letter-returns-goal
+alphabet-first_letter-returns known =
+    elim known.after-match-mapped_letter.branch [
+      | inl way ↦ grind
+      | inr way ↦
+        let singleton = [ known.args.character ] in
+        let back = characters_back singleton (grind) in
+        grind (back, append-nil (encode known.args.character))
+    ]
+
+pub bicameral-characters-returns : needs.bicameral-characters-returns-goal
+bicameral-characters-returns known =
+    let empty : known.loop-character.character-iterator ≡ [] = grind in
+    grind (empty, known.loop-character.invariant.1, append-nil known.loop-character.result)
+
+skip-step : (cs : List ℕ) (i mode : ℕ) → i < length cs →
+    bicameral.skips mode (get_or cs i 0) ≡ true →
+    bicameral.skip cs i mode ≡ bicameral.skip cs (i + 1) mode
+skip-step cs i mode fits passes =
+    let fuel : length cs - i ≡ suc (length cs - (i + 1)) = omega in
+    ap (λ count. bicameral.skip_with count cs i mode) fuel ∙ grind only (fits, passes)
+
+skip-end : (cs : List ℕ) (i mode : ℕ) → length cs ≤ i → bicameral.skip cs i mode ≡ i
+skip-end cs i mode beyond =
+    let fuel : length cs - i ≡ 0 = omega only beyond in
+    ap (λ count. bicameral.skip_with count cs i mode) fuel
+
+skip-stop : (cs : List ℕ) (i mode : ℕ) → i < length cs →
+    bicameral.skips mode (get_or cs i 0) ≡ false → bicameral.skip cs i mode ≡ i
+skip-stop cs i mode fits stops =
+    let fuel : length cs - i ≡ suc (length cs - (i + 1)) = omega in
+    ap (λ count. bicameral.skip_with count cs i mode) fuel ∙ grind only stops
+
+pub bicameral-skip-loop-index-preserved : needs.bicameral-skip-loop-index-preserved-goal
+bicameral-skip-loop-index-preserved known =
+    let cs = known.args.cs.now in
+    let index = known.loop-index.index in
+    let fits : index < length cs = grind in
+    let picked = get_elem?-eq-get_or cs 0 fits in
+    let step = skip-step cs index known.args.mode fits (grind picked) in
+    grind (sym step ∙ known.loop-index.invariant.2)
+
+pub bicameral-skip-returns : needs.bicameral-skip-returns-goal
+bicameral-skip-returns known =
+    let cs = known.args.cs.now in
+    let index = known.loop-index.index in
+    let ended : bicameral.skip cs index known.args.mode ≡ index =
+        elim known.not-then-index-len.branch [
+          | inl way ↦ skip-end cs index known.args.mode grind
+          | inr way ↦
+            let fits : index < length cs = grind in
+            skip-stop cs index known.args.mode fits (grind (get_elem?-eq-get_or cs 0 fits))
+        ] in
+    sym ended ∙ known.loop-index.invariant.2
+
+pub bicameral-letter_at-returns : needs.bicameral-letter_at-returns-goal
+bicameral-letter_at-returns known =
+    grind (get_elem?-eq-get_or known.args.cs.now 0 {n = known.args.index})
+
+pub bicameral-capitalise-returns : needs.bicameral-capitalise-returns-goal
+bicameral-capitalise-returns known =
+    grind (get_elem?-eq-get_or known.args.cs.old 0 {n = known.args.at} known.requires)

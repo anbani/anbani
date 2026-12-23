@@ -195,12 +195,7 @@ fn abbreviation_at(cs: &[char], key: &[char], start: usize) -> bool
     if end < cs.len() && is_georgian(cs[end]) {
         return false;
     }
-    for index in 0..key.len() {
-        if cs[start + index] != key[index] {
-            return false;
-        }
-    }
-    true
+    &cs[start..end] == key
 }
 
 #[total]
@@ -252,6 +247,58 @@ fn capitalise(cs: &mut [char], at: usize, lower: usize, upper: usize)
 }
 
 #[total]
+fn sentence_capitals(cs: &mut [char], abbr: &[bool], lower: usize, upper: usize)
+    requires { length cs.old ≡ length abbr.now }
+    ensures { cs.new ≡ bicameral.sentence_caps_from (length cs.old) cs.old abbr.now 0 lower upper }
+{
+    let mut i = 0;
+    for _step in 0..cs.len() {
+        if i < cs.len() {
+            if let Some(at) = sentence_at(cs, abbr, i) {
+                capitalise(cs, at, lower, upper);
+                i = at + 1;
+            } else {
+                i += 1;
+            }
+        }
+    }
+}
+
+#[total]
+fn verse_capitals(cs: &mut [char], lower: usize, upper: usize)
+    ensures { cs.new ≡ bicameral.verse_caps_from (length cs.old) cs.old 0 lower upper }
+{
+    for i in 0..cs.len() {
+        if i == 0 || cs[i - 1] == '\n' {
+            if let Some(at) = letter_at(cs, skip(cs, i, 5)) {
+                capitalise(cs, at, lower, upper);
+            }
+        }
+    }
+}
+
+#[total]
+fn render(cs: &[char], lower: usize, upper: usize, apostrophe: bool) -> String
+    ensures { result ≡ bicameral.finish lower upper apostrophe cs.now }
+{
+    let mut output = String::new();
+    let mut i = 0;
+    for _step in 0..cs.len() {
+        if i < cs.len() {
+            let c = cs[i];
+            if apostrophe && is_georgian(c) && i + 1 < cs.len() && cs[i + 1] == '\'' {
+                append_letter(&mut output, c, lower, upper);
+                i += 2;
+            } else {
+                output.push(c);
+                i += 1;
+            }
+        }
+    }
+    output
+}
+
+#[total]
 pub(crate) fn convert(text: &str, source: usize, upper: usize, lower: usize, options: Options) -> String
     ensures {
         (chars : List ℕ) → Encodes chars text.now →
@@ -263,36 +310,10 @@ pub(crate) fn convert(text: &str, source: usize, upper: usize, lower: usize, opt
     let mut cs = characters(folded.as_str());
     if options.sentence_caps {
         let abbr = abbreviation_stops(&cs, lower);
-        let mut i = 0;
-        while i < cs.len() {
-            if let Some(at) = sentence_at(&cs, &abbr, i) {
-                capitalise(&mut cs, at, lower, upper);
-                i = at + 1;
-            } else {
-                i += 1;
-            }
-        }
+        sentence_capitals(&mut cs, &abbr, lower, upper);
     }
     if options.verse {
-        for i in 0..cs.len() {
-            if i == 0 || cs[i - 1] == '\n' {
-                if let Some(at) = letter_at(&cs, skip(&cs, i, 5)) {
-                    capitalise(&mut cs, at, lower, upper);
-                }
-            }
-        }
+        verse_capitals(&mut cs, lower, upper);
     }
-    let mut output = String::new();
-    let mut i = 0;
-    while i < cs.len() {
-        let c = cs[i];
-        if options.apostrophe_caps && is_georgian(c) && i + 1 < cs.len() && cs[i + 1] == '\'' {
-            append_letter(&mut output, c, lower, upper);
-            i += 2;
-        } else {
-            output.push(c);
-            i += 1;
-        }
-    }
-    output
+    render(&cs, lower, upper, options.apostrophe_caps)
 }

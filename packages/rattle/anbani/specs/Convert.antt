@@ -2,6 +2,7 @@
 -- and bicameral capital rules.
 from RattleGenerated.Prelude use
     List, None, Option, Some, [], Bool, cond, eqb, false, true, ℕ, ◌+◌, ◌∷◌
+from Rattle.core.specs.Traits.Cmp use text_eq
 use Rattle.anbani.specs.Alphabet as alphabet
 use Rattle.anbani.specs.Bicameral as bicameral
 from Rattle.anbani.specs.AlphabetData use keys
@@ -13,7 +14,7 @@ unknown_name = [ 117, 110, 107, 110, 111, 119, 110 ]
 abbrev pub alias_in : List ℕ → List (List ℕ × List ℕ) → List ℕ
 alias_in name [] = name
 alias_in name (entry ∷ rest) =
-    cond (bicameral.same name entry.0) entry.1 (alias_in name rest)
+    cond (text_eq entry.0 name) entry.1 (alias_in name rest)
 
 abbrev pub canonical : List ℕ → List ℕ
 canonical name = alias_in name aliases
@@ -21,7 +22,7 @@ canonical name = alias_in name aliases
 abbrev pub source_in : List ℕ → List (List ℕ × ℕ) → Option ℕ
 source_in _ [] = None
 source_in name (entry ∷ rest) =
-    cond (bicameral.same name entry.0) (Some entry.1) (source_in name rest)
+    cond (text_eq entry.0 name) (Some entry.1) (source_in name rest)
 
 abbrev pub source : List ℕ → Option ℕ
 source name = source_in (canonical name) sources
@@ -29,7 +30,7 @@ source name = source_in (canonical name) sources
 abbrev pub style_in : List ℕ → List (List ℕ × ℕ × ℕ) → Option (ℕ × ℕ)
 style_in _ [] = None
 style_in name (entry ∷ rest) =
-    cond (bicameral.same name entry.0) (Some (entry.1, entry.2)) (style_in name rest)
+    cond (text_eq entry.0 name) (Some (entry.1, entry.2)) (style_in name rest)
 
 abbrev pub style : List ℕ → Option (ℕ × ℕ)
 style name = style_in (canonical name) styles
@@ -37,15 +38,21 @@ style name = style_in (canonical name) styles
 abbrev pub table_in : List ℕ → ℕ → List (List ℕ) → Option ℕ
 table_in _ _ [] = None
 table_in name index (key ∷ rest) =
-    cond (bicameral.same name key) (Some index) (table_in name (index + 1) rest)
+    cond (text_eq key name) (Some index) (table_in name (index + 1) rest)
 
 -- Mode 0 selects a positional table; mode 1 selects an upper/lower pair.
+abbrev pub versioned : List ℕ → List ℕ
+versioned name = alias_in name versioned_targets
+
+abbrev pub table_index : List ℕ → Option ℕ
+table_index name = table_in name 0 keys
+
 abbrev pub target : List ℕ → Option (ℕ × ℕ × ℕ)
 target name =
-    let key = alias_in (canonical name) versioned_targets in
+    let key = versioned (canonical name) in
     elim (style key) [
       | Some pair ↦ Some (1, pair.0, pair.1)
-      | None ↦ elim (table_in key 0 keys) [
+      | None ↦ elim (table_index key) [
         | Some index ↦ Some (0, index, 0)
         | None ↦ None
         ]
@@ -72,7 +79,7 @@ convert chars input_name target_name sentence apostrophe verse =
 
 abbrev pub interpret : List ℕ → List ℕ → List ℕ → Option (List ℕ)
 interpret chars classification to =
-    cond (bicameral.same classification unknown_name) None
+    cond (text_eq classification unknown_name) None
       (elim (style classification) [
         Some pair ↦ to_target (alphabet.convert_chars pair.0 pair.1 chars) pair.1 to true true false
         | None ↦ convert chars classification to true true false

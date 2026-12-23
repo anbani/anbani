@@ -5,6 +5,7 @@ from RattleGenerated.Prelude use
     ltb, not, take, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌||◌, ◌∷◌
 from Rattle.core.specs.Text.Utf8 use encode as utf8
 from Rattle.core.specs.Text.Characters use characters_of
+from Rattle.core.specs.Traits.Cmp use is_eq, list_eq, nat_cmp
 from native.List use get_or, set
 from Rattle.anbani.specs.Letters use mkhedruli, mtavruli, asomtavruli, nuskhuri
 use Rattle.anbani.specs.Alphabet as alphabet
@@ -111,15 +112,13 @@ sentence_at cs abbr i =
       (choose (dialogue cs i) (choose (terminated cs abbr i) (quoted cs i)))
 
 abbrev pub same : List ℕ → List ℕ → Bool
-same [] [] = true
-same (a ∷ rest_a) (b ∷ rest_b) = eqb a b && same rest_a rest_b
-same _ _ = false
+same = list_eq (λ a b. is_eq (nat_cmp a b))
 
 abbrev pub abbreviation_at : List ℕ → List ℕ → ℕ → Bool
 abbreviation_at cs key start =
     let end = start + length key in
     leb end (length cs) &&
-      same key (take (length key) (drop start cs)) &&
+      same (take (length key) (drop start cs)) key &&
       (eqb start 0 || not (georgian (get_or cs (start - 1) 0))) &&
       (eqb end (length cs) || not (georgian (get_or cs end 0)))
 

@@ -54,27 +54,43 @@ fn style(name: &str) -> Option<(usize, usize)>
     None
 }
 
+#[total]
+fn versioned(name: &str) -> &str
+    ensures { result.now ≡ conversion.versioned name.now }
+{
+    for entry in &VERSIONED_TARGETS {
+        if entry.0 == name {
+            return entry.1;
+        }
+    }
+    name
+}
+
+#[total]
+fn table_index(name: &str) -> Option<usize>
+    ensures { result ≡ conversion.table_index name.now }
+{
+    for index in 0..KEYS.len() {
+        if KEYS[index] == name {
+            return Some(index);
+        }
+    }
+    None
+}
+
 /// Mode 0 selects a table, while mode 1 selects an upper/lower pair.
 #[total]
 fn target(name: &str) -> Option<(u8, usize, usize)>
     ensures { result ≡ conversion.target name.now }
 {
-    let mut key = canonical(name);
-    for entry in &VERSIONED_TARGETS {
-        if key == entry.0 {
-            key = entry.1;
-            break;
-        }
-    }
+    let key = versioned(canonical(name));
     if let Some(pair) = style(key) {
         return Some((1, pair.0, pair.1));
     }
-    for index in 0..KEYS.len() {
-        if KEYS[index] == key {
-            return Some((0, index, 0));
-        }
+    match table_index(key) {
+        Some(index) => Some((0, index, 0)),
+        None => None,
     }
-    None
 }
 
 #[total]

@@ -3,9 +3,18 @@ mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
 from Rattle.anbani.crate.given {𝓁} use
     numerals-lookup-given, numerals-numeric_value-given,
     script-in_ranges-given, script-classify_mask-given,
-    alphabet-find_in-given, alphabet-convert_unicameral-given
+    alphabet-find_in-given, alphabet-convert_unicameral-given,
+    bicameral-characters-given, bicameral-skip-given, bicameral-key_stop-given,
+    convert-canonical-given, convert-source-given, convert-style-given
 use Rattle.anbani.specs as specs
 use Rattle.anbani.specs.Alphabet as alphabet
+use Rattle.anbani.specs.Bicameral as bicameral
+use Rattle.anbani.specs.Convert as conversion
+from Rattle.core.specs.Text.Characters use characters_of
+from Rattle.core.specs.Text.Utf8 use IsUtf8
+from Prim.Native.Nat use ◌≤◌, ◌-◌
+from native.List use length
+from std.List use map, ◌++◌
 from std.Path use ◌≡◌
 
 abbrev pub numerals-lookup : numerals-lookup-given
@@ -41,4 +50,51 @@ abbrev pub alphabet-convert_unicameral : alphabet-convert_unicameral-given
 alphabet-convert_unicameral = record {
     loop-character = λ now. alphabet.ByteAccumulator (alphabet.letter now.args.source now.args.target)
         now.args.text.now now.character-iterator now.output;
+}
+
+abbrev pub bicameral-characters : bicameral-characters-given
+bicameral-characters = record {
+    loop-character = λ now.
+        IsUtf8 now.character-iterator ×
+        (now.result ++ characters_of now.character-iterator ≡ characters_of now.args.text.now);
+}
+
+abbrev pub bicameral-skip : bicameral-skip-given
+bicameral-skip = record {
+    loop-index = λ now.
+        (now.args.start ≤ now.index) ×
+        (now.args.start ≤ length now.args.cs.now → now.index ≤ length now.args.cs.now) ×
+        (bicameral.skip now.args.cs.now now.index now.args.mode ≡
+            bicameral.skip now.args.cs.now now.args.start now.args.mode);
+    loop-index-measure = λ now. length now.cs - now.index;
+}
+
+abbrev pub bicameral-key_stop : bicameral-key_stop-given
+bicameral-key_stop = record {
+    loop-offset = λ now.
+        bicameral.key_stop (length now.args.key.now - now.offset) now.args.cs.now now.args.key.now
+            now.args.final_ends now.args.i now.offset ≡
+        bicameral.key_stop (length now.args.key.now) now.args.cs.now now.args.key.now
+            now.args.final_ends now.args.i 0;
+}
+
+abbrev pub convert-canonical : convert-canonical-given
+convert-canonical = record {
+    loop-entry = λ now.
+        conversion.alias_in now.args.name.now (map (λ entry. (entry.0.now, entry.1.now)) now.entry-iterator) ≡
+            conversion.canonical now.args.name.now;
+}
+
+abbrev pub convert-source : convert-source-given
+convert-source = record {
+    loop-entry = λ now.
+        conversion.source_in now.key.now (map (λ entry. (entry.0.now, entry.1)) now.entry-iterator) ≡
+            conversion.source now.args.name.now;
+}
+
+abbrev pub convert-style : convert-style-given
+convert-style = record {
+    loop-entry = λ now.
+        conversion.style_in now.key.now (map (λ entry. (entry.0.now, entry.1, entry.2)) now.entry-iterator) ≡
+            conversion.style now.args.name.now;
 }
