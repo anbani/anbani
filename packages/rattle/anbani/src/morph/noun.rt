@@ -41,6 +41,7 @@ pub const CASES: [Case; 7] = [
 
 impl Case {
     /// The lower-case English id (`nominative`).
+    #[total]
     pub const fn id(self) -> &'static str {
         match self {
             Self::Nominative => "nominative",
@@ -59,8 +60,15 @@ impl Case {
         CASES.into_iter().find(|c| c.id() == s || (s.len() == 3 && c.id().starts_with(s)))
     }
 
-    const fn index(self) -> usize {
-        self as usize
+    #[total]
+    const fn index(self) -> usize
+        ensures { result < 7 }
+    {
+        match self {
+            Self::Nominative => 0, Self::Ergative => 1, Self::Dative => 2,
+            Self::Genitive => 3, Self::Instrumental => 4, Self::Adverbial => 5,
+            Self::Vocative => 6,
+        }
     }
 }
 
@@ -97,6 +105,7 @@ impl NounClass {
         }
     }
 
+    #[total]
     const fn endings(self) -> [&'static str; 7] {
         match self {
             Self::Consonant => ["ი", "მა", "ს", "ის", "ით", "ად", "ო"],
@@ -200,6 +209,7 @@ pub const POSTPOSITIONS: [Postposition; 12] = [
 
 impl Postposition {
     /// The id, the suffix in Latin as the source keys it (`shi`).
+    #[total]
     pub const fn id(self) -> &'static str {
         match self {
             Self::Shi => "shi",
@@ -218,6 +228,7 @@ impl Postposition {
     }
 
     /// The suffix as written after a consonant-stem case form (`-ში`).
+    #[total]
     pub const fn suffix(self) -> &'static str {
         match self {
             Self::Shi => "-ში",
@@ -242,6 +253,7 @@ impl Postposition {
         POSTPOSITIONS.into_iter().find(|p| p.id() == s || p.suffix().trim_start_matches('-') == bare)
     }
 
+    #[total]
     const fn rule(self, class: NounClass) -> Option<(Case, usize, &'static str)> {
         let name = matches!(class, NounClass::ConsonantName | NounClass::VowelName | NounClass::NonTruncatingName);
         let vowel = !matches!(class, NounClass::Consonant | NounClass::ConsonantName);
@@ -299,7 +311,7 @@ impl Declension {
     /// The singular form of a case.
     #[total]
     pub fn singular(&self, case: Case) -> &str {
-        &self.singular[case.index()].text
+        self.singular.get(case.index()).map_or("", |form| form.text.as_str())
     }
 }
 
@@ -314,9 +326,9 @@ fn is_mkhedruli_word(w: &str) -> bool {
 fn drop_last(s: &str, n: usize) -> &str {
     let mut end = s.len();
     for _ in 0..n {
-        end = s[..end].char_indices().next_back().map_or(0, |(i, _)| i);
+        end = s.get(..end).unwrap_or("").char_indices().next_back().map_or(0, |(i, _)| i);
     }
-    &s[..end]
+    s.get(..end).unwrap_or("")
 }
 
 type Extension = [Option<char>; 4];
@@ -445,7 +457,7 @@ fn modifiers(words: &[&str], markers: &[&str; 7], case: usize) -> String {
     words
         .iter()
         .map(|w| match w.strip_suffix('ი') {
-            Some(stem) => format!("{stem}{} ", markers[case]),
+            Some(stem) => format!("{stem}{} ", markers.get(case).copied().unwrap_or("")),
             None => format!("{w} "),
         })
         .collect()
@@ -510,10 +522,10 @@ pub fn decline(term: &str, opts: &NounOptions<'_>) -> Result<Declension, MorphEr
             postposition: p,
             singular: p
                 .rule(s.class)
-                .map(|(case, drop, add)| format!("{}{add}", drop_last(&singular[case.index()].text, drop))),
+                .and_then(|(case, drop, add)| singular.get(case.index()).map(|f| format!("{}{add}", drop_last(&f.text, drop)))),
             plural: plural.as_ref().and_then(|pl: &Vec<Form>| {
                 p.rule(NounClass::Consonant)
-                    .map(|(case, drop, add)| format!("{}{add}", drop_last(&pl[case.index()].text, drop)))
+                    .and_then(|(case, drop, add)| pl.get(case.index()).map(|f| format!("{}{add}", drop_last(&f.text, drop))))
             }),
         })
         .collect();

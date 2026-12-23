@@ -20,7 +20,10 @@ pub use hyph::{hyphen_breaks, hyphenate, pattern_breaks, Hyphenation};
 pub use ipa::{ipa, ssml, Ipa};
 pub use syllable::{syllabify, syllable_breaks, syllables};
 
-const fn is_letter_row(row: usize) -> bool {
+#[total]
+const fn is_letter_row(row: usize) -> bool
+    ensures { result ≡ phon.letter_row row }
+{
     row < 43 || (row >= 45 && row < 48)
 }
 
@@ -28,8 +31,8 @@ const fn is_letter_row(row: usize) -> bool {
 fn fold(c: char) -> Option<char>
     ensures { result ≡ phon.fold c }
 {
-    for script in 1..5 {
-        if let Some(row) = find_index(script, c as u32) {
+    for script in &[1usize, 2, 3, 4] {
+        if let Some(row) = find_index(*script, c as u32) {
             if is_letter_row(row) {
                 return TABLES[1][row].chars().next();
             }
@@ -135,7 +138,7 @@ fn words(text: &str) -> Vec<Word> {
     let mut out: Vec<Word> = Vec::new();
     let mut current: Option<Word> = None;
     for (at, c) in text.char_indices() {
-        let end = at + c.len_utf8();
+        let end = at.saturating_add(c.len_utf8());
         if let Some(base) = fold(c) {
             let word = current.get_or_insert_with(|| Word { start: at, end, units: Vec::new() });
             word.units.push(Unit { start: at, end, base });
@@ -168,10 +171,12 @@ fn insert_at(text: &str, breaks: &[usize], sep: &str) -> String {
     let mut out = String::new();
     let mut last = 0;
     for &at in breaks {
-        out.push_str(&text[last..at]);
-        out.push_str(sep);
-        last = at;
+        if let Some(piece) = text.get(last..at) {
+            out.push_str(piece);
+            out.push_str(sep);
+            last = at;
+        }
     }
-    out.push_str(&text[last..]);
+    if let Some(tail) = text.get(last..) { out.push_str(tail); }
     out
 }

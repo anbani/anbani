@@ -45,15 +45,14 @@ fn levels(letters: &[char]) -> Vec<u8> {
             }
         }
     }
-    out.remove(0);
-    out
+    out.into_iter().skip(1).collect()
 }
 
 #[total]
 fn raw_unit_breaks(units: &[Unit]) -> Vec<usize> {
     let letters: Vec<char> = units.iter().map(|u| u.base).collect();
     let lv = levels(&letters);
-    (1..units.len()).filter(|&t| lv[t] % 2 == 1).collect()
+    (1..units.len()).filter(|&t| lv.get(t).is_some_and(|&level| level % 2 == 1)).collect()
 }
 
 /// Byte offsets where the hyph-ka patterns alone allow a break (no minimum lengths, no orthographic rule): the
@@ -64,7 +63,13 @@ fn raw_unit_breaks(units: &[Unit]) -> Vec<usize> {
 /// ```
 #[total]
 pub fn pattern_breaks(text: &str) -> Vec<usize> {
-    words(text).iter().flat_map(|w| raw_unit_breaks(&w.units).into_iter().map(|t| w.units[t].start)).collect()
+    let mut out = Vec::new();
+    for word in words(text) {
+        for index in raw_unit_breaks(&word.units) {
+            if let Some(unit) = word.units.get(index) { out.push(unit.start); }
+        }
+    }
+    out
 }
 
 /// Byte offsets in `text` where a Georgian word may break under `opts`.
@@ -75,30 +80,30 @@ pub fn pattern_breaks(text: &str) -> Vec<usize> {
 /// ```
 #[total]
 pub fn hyphen_breaks(text: &str, opts: &Hyphenation<'_>) -> Vec<usize> {
-    words(text)
-        .iter()
-        .flat_map(|w| {
-            let units = &w.units;
-            let n = units.len();
-            let mut points: Vec<usize> =
-                raw_unit_breaks(units)
-                    .into_iter()
-                    .map(|t| {
-                        if opts.keep_harmonic && harmonic(units[t - 1].base, units[t].base).is_some() {
-                            t - 1
-                        } else {
-                            t
-                        }
-                    })
-                    .filter(|&t| t >= 1 && t >= opts.min_left && n - t >= opts.min_right)
-                    .filter(|&t| {
-                        units[..t].iter().any(|u| is_nucleus(u.base)) && units[t..].iter().any(|u| is_nucleus(u.base))
-                    })
-                    .collect();
-            points.dedup();
-            points.into_iter().map(|t| units[t].start)
-        })
-        .collect()
+    let mut output = Vec::new();
+    for word in words(text) {
+        let units = &word.units;
+        let n = units.len();
+        let mut points = Vec::new();
+        for raw in raw_unit_breaks(units) {
+            let mut t = raw;
+            if opts.keep_harmonic {
+                if let (Some(left), Some(right)) = (units.get(t.saturating_sub(1)), units.get(t)) {
+                    if harmonic(left.base, right.base).is_some() { t = t.saturating_sub(1); }
+                }
+            }
+            if t == 0 || t < opts.min_left || n.saturating_sub(t) < opts.min_right { continue; }
+            let Some(left) = units.get(..t) else { continue; };
+            let Some(right) = units.get(t..) else { continue; };
+            if left.iter().any(|u| is_nucleus(u.base)) && right.iter().any(|u| is_nucleus(u.base)) {
+                if points.last().copied() != Some(t) { points.push(t); }
+            }
+        }
+        for index in points {
+            if let Some(unit) = units.get(index) { output.push(unit.start); }
+        }
+    }
+    output
 }
 
 /// `text` with `opts.hyphen` at every allowed break of every Georgian word.

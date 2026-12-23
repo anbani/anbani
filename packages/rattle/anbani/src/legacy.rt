@@ -42,6 +42,7 @@ impl Encoding {
         }
     }
 
+    #[total]
     fn index(self) -> u8 {
         match self {
             Self::AcadNusx => 0,
@@ -80,6 +81,7 @@ impl Layout {
         }
     }
 
+    #[total]
     fn index(self) -> u8 {
         match self {
             Self::EnToKa => 0,
@@ -90,15 +92,22 @@ impl Layout {
 }
 
 #[total]
-fn decode_scalar(c: char, mode: u8) -> char
-    ensures { result ≡ legacy.decode_scalar mode c }
+fn map_scalar(c: char, mode: u8, rows: &[(u8, u32, char)]) -> char
+    ensures { result ≡ legacy.mapped mode c rows.now }
 {
-    for entry in &tables::DECODE {
+    for entry in rows {
         if entry.0 == mode && entry.1 == c as u32 {
-            return char::from_u32(entry.2).unwrap_or(c);
+            return entry.2;
         }
     }
     c
+}
+
+#[total]
+fn decode_scalar(c: char, mode: u8) -> char
+    ensures { result ≡ legacy.decode_scalar mode c }
+{
+    map_scalar(c, mode, &tables::DECODE)
 }
 
 #[total]
@@ -134,12 +143,7 @@ pub fn decode_bytes(bytes: &[u8], encoding: Encoding) -> String {
 fn relayout_scalar(c: char, mode: u8) -> char
     ensures { result ≡ legacy.relayout_scalar mode c }
 {
-    for entry in &tables::RELAYOUT {
-        if entry.0 == mode && entry.1 == c as u32 {
-            return char::from_u32(entry.2).unwrap_or(c);
-        }
-    }
-    c
+    map_scalar(c, mode, &tables::RELAYOUT)
 }
 
 #[total]

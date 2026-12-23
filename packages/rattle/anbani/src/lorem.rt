@@ -19,6 +19,7 @@ impl Default for Lorem {
 
 impl Lorem {
     /// A generator seeded with `seed` (the same seed gives the same text).
+    #[total]
     pub const fn seeded(seed: u64) -> Self {
         Self { state: seed, words: None }
     }

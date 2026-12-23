@@ -2,7 +2,7 @@
 use crate::alphabet::append_letter;
 
 ghost { use Rattle.anbani.specs.Normalize as normalization };
-ghost { from Rattle.core.specs.Text.Utf8 use Encodes, encode_all };
+ghost { from Rattle.core.specs.Text.Utf8 use Encodes };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Profile {
@@ -36,7 +36,7 @@ fn invisible(c: char) -> bool
 #[total]
 fn append_clean(output: &mut String, c: char, search: bool)
     ensures {
-        output.new ≡ output.old ++ encode_all (normalization.clean_char search c)
+        output.new ≡ output.old ++ normalization.clean_char search c
     }
 {
     if c == '\u{a0}' || c == '\u{202f}' {
@@ -77,9 +77,16 @@ pub fn normalize(text: &str, profile: Profile) -> String
     if profile.mode != 2 {
         return output;
     }
+    modernise(output.as_str())
+}
+
+#[total]
+fn modernise(text: &str) -> String
+    ensures { result ≡ normalization.modernise (length text.now) text.now }
+{
     let mut modern = String::new();
-    let mut rest = output.as_str();
-    for _step in 0..output.len() {
+    let mut rest = text;
+    for _step in 0..text.len() {
         if rest.is_empty() { break; }
         if let Some(suffix) = rest.strip_prefix("ოჳ") {
             modern.push('უ');

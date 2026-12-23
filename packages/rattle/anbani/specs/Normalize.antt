@@ -1,9 +1,9 @@
--- Clean, search and modern normalization profiles over Unicode scalars.
+-- Clean, search and modern normalization profiles over Unicode scalars and UTF-8 bytes.
 from Prim.Native.Nat use zero, suc
-from RattleGenerated.Prelude use
-    Bool, List, [], cond, drop, eqb, false, leb, length, true, ℕ,
+from RattleGenerated.Prelude use Bool, List, [], cond, drop, eqb, false, leb, length, true, ℕ,
     ◌&&◌, ◌++◌, ◌||◌, ◌∷◌
-from Rattle.core.specs.Text.Utf8 use encode_all
+from Rattle.core.specs.Text.Utf8 use encode, encode_all
+from Rattle.core.specs.Text.Characters use first_character
 from Rattle.anbani.specs.Letters use mkhedruli, mtavruli, asomtavruli, nuskhuri
 use Rattle.anbani.specs.Alphabet as alphabet
 from Rattle.anbani.specs.Morse use prefix
@@ -15,43 +15,47 @@ is_invisible c =
     eqb c 65279
 
 abbrev pub is_apostrophe_variant : ℕ → Bool
-is_apostrophe_variant c =
-    eqb c 8217 || eqb c 700 || eqb c 96 || eqb c 180 || eqb c 699
+is_apostrophe_variant c = eqb c 8217 || eqb c 700 || eqb c 96 || eqb c 180 || eqb c 699
 
 abbrev pub ranges : ℕ → List (ℕ × ℕ) → Bool
 ranges _ [] = false
 ranges c (entry ∷ rest) = (leb entry.0 c && leb c entry.1) || ranges c rest
 
-abbrev pub fold : ℕ → List ℕ
-fold c =
-    cond (ranges c mkhedruli) [ c ]
-      (cond (ranges c mtavruli) (alphabet.letter_chars 2 1 c)
-        (cond (ranges c asomtavruli) (alphabet.letter_chars 3 1 c)
-          (cond (ranges c nuskhuri) (alphabet.letter_chars 4 1 c) [ c ])))
+abbrev pub fold_bytes : ℕ → List ℕ
+fold_bytes c =
+    cond (ranges c mkhedruli) (encode c)
+      (cond (ranges c mtavruli) (alphabet.letter 2 1 c)
+        (cond (ranges c asomtavruli) (alphabet.letter 3 1 c)
+          (cond (ranges c nuskhuri) (alphabet.letter 4 1 c) (encode c))))
 
 abbrev pub clean_char : Bool → ℕ → List ℕ
 clean_char search c =
     cond (eqb c 160 || eqb c 8239) [ 32 ]
       (cond (is_apostrophe_variant c) [ 39 ]
-        (cond (is_invisible c) [] (cond search (fold c) [ c ])))
+        (cond (is_invisible c) [] (cond search (fold_bytes c) (encode c))))
 
 abbrev pub clean : Bool → List ℕ → List ℕ
-clean _ [] = []
-clean search (c ∷ rest) = clean_char search c ++ clean search rest
+clean search chars = alphabet.map_bytes (clean_char search) chars
+
+abbrev pub modern_char : ℕ → List ℕ
+modern_char c =
+    encode_all (cond (eqb c 4337) [ 4308 ]
+      (cond (eqb c 4338) [ 4312 ]
+        (cond (eqb c 4339) [ 4309, 4312 ]
+          (cond (eqb c 4340) [ 4334 ] (cond (eqb c 4341) [ 4317 ] [ c ])))))
 
 abbrev pub modernise : ℕ → List ℕ → List ℕ
 modernise zero _ = []
 modernise (suc _) [] = []
-modernise (suc fuel) (c ∷ rest) =
-    cond (eqb c 4317 && prefix [ 4339 ] rest)
-      ([ 4323 ] ++ modernise fuel (drop 1 rest))
-      ((cond (eqb c 4337) [ 4308 ]
-        (cond (eqb c 4338) [ 4312 ]
-          (cond (eqb c 4339) [ 4309, 4312 ]
-            (cond (eqb c 4340) [ 4334 ] (cond (eqb c 4341) [ 4317 ] [ c ])))))
-      ++ modernise fuel rest)
+modernise (suc fuel) (b ∷ rest) =
+    let bytes = b ∷ rest in
+    let pair = encode 4317 ++ encode 4339 in
+    cond (prefix pair bytes)
+      (encode 4323 ++ modernise fuel (drop (length pair) bytes))
+      (let c = first_character bytes in
+       modern_char c ++ modernise fuel (drop (length (encode c)) bytes))
 
 abbrev pub normalize : ℕ → List ℕ → List ℕ
 normalize mode chars =
     let cleaned = clean (cond (eqb mode 0) false true) chars in
-    encode_all (cond (eqb mode 2) (modernise (length cleaned) cleaned) cleaned)
+    cond (eqb mode 2) (modernise (length cleaned) cleaned) cleaned

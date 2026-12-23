@@ -21,6 +21,14 @@ from Rattle.anbani.crate.given {𝓁} use statistics-add_count-given, statistics
 from Rattle.anbani.crate.given {𝓁} use letter_numbers-trim_front-given, letter_numbers-trim_back-given,
     letter_numbers-read_chars-given
 use Rattle.anbani.specs.LetterNumbers as letter_numbers
+from Rattle.anbani.crate.given {𝓁} use legacy-map_scalar-given, legacy-decode_index-given, legacy-relayout_index-given,
+    normalize-normalize-given, normalize-modernise-given, phon-fold-given, art-sample-given
+use Rattle.anbani.specs.Legacy as legacy
+use Rattle.anbani.specs.Normalize as normalization
+use Rattle.anbani.specs.Phon as phon
+use Rattle.anbani.specs.Art as art
+from RattleGenerated.Prelude use eqb, not
+from Rattle.core.specs.Text.Utf8 use encode
 from std.List use reverse
 use Rattle.anbani.specs.Contractions as contractions
 use Rattle.anbani.specs.Preprocessing as preprocessing
@@ -328,4 +336,47 @@ letter_numbers-read_chars = record {
     loop-character = λ now. (now.previous ≤ 5) × (now.total ≤ (5 - now.previous) * 10000) ×
         (letter_numbers.accumulate now.previous now.total now.character-iterator ≡
             letter_numbers.decode_chars now.args.chars.now);
+}
+
+
+abbrev pub legacy-map_scalar : legacy-map_scalar-given
+legacy-map_scalar = record {
+    loop-entry = λ now. legacy.mapped now.args.mode now.args.c now.entry-iterator ≡
+        legacy.mapped now.args.mode now.args.c now.args.rows.now;
+}
+
+abbrev pub legacy-decode_index : legacy-decode_index-given
+legacy-decode_index = record {
+    loop-c = λ now. alphabet.ByteAccumulator (λ c. encode (legacy.decode_scalar now.args.mode c))
+        now.args.text.now now.c-iterator now.output;
+}
+
+abbrev pub legacy-relayout_index : legacy-relayout_index-given
+legacy-relayout_index = record {
+    loop-c = λ now. alphabet.ByteAccumulator (λ c. encode (legacy.relayout_scalar now.args.mode c))
+        now.args.text.now now.c-iterator now.output;
+}
+
+abbrev pub normalize-normalize : normalize-normalize-given
+normalize-normalize = record {
+    loop-c = λ now. alphabet.ByteAccumulator (normalization.clean_char (not (eqb now.args.profile.mode 0)))
+        now.args.text.now now.c-iterator now.output;
+}
+
+abbrev pub normalize-modernise : normalize-modernise-given
+normalize-modernise = record {
+    loop-_step = λ now. (length now.rest.now + now._step ≤ length now.args.text.now) ×
+        (now.modern ++ normalization.modernise (length now.args.text.now - now._step) now.rest.now ≡
+            normalization.modernise (length now.args.text.now) now.args.text.now);
+}
+
+abbrev pub phon-fold : phon-fold-given
+phon-fold = record {
+    loop-script = λ now. phon.fold_in now.args.c now.script-iterator ≡ phon.fold now.args.c;
+}
+
+abbrev pub art-sample : art-sample-given
+art-sample = record {
+    loop-c = λ now. alphabet.ByteAccumulator (λ c. encode 4347 ++ encode c)
+        now.args.text.now now.c-iterator now.out;
 }

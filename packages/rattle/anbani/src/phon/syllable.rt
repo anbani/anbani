@@ -8,18 +8,23 @@ use super::{harmonic, insert_at, is_nucleus, words, Unit};
 #[total]
 pub(super) fn unit_breaks(units: &[Unit]) -> Vec<usize> {
     let nuclei: Vec<usize> = units.iter().enumerate().filter(|(_, u)| is_nucleus(u.base)).map(|(i, _)| i).collect();
-    nuclei
-        .windows(2)
-        .map(|pair| {
-            let (p, q) = (pair[0], pair[1]);
-            match q - p - 1 {
-                0 => q,
-                1 => p + 1,
-                _ if harmonic(units[p + 1].base, units[p + 2].base).is_some() => p + 1,
-                _ => p + 2,
-            }
-        })
-        .collect()
+    let mut points = Vec::new();
+    for pair in nuclei.windows(2) {
+        let (Some(&p), Some(&q)) = (pair.first(), pair.get(1)) else { continue; };
+        let first = p.saturating_add(1);
+        let second = p.saturating_add(2);
+        let harmonic_pair = match (units.get(first), units.get(second)) {
+            (Some(left), Some(right)) => harmonic(left.base, right.base).is_some(),
+            _ => false,
+        };
+        points.push(match q.saturating_sub(p).saturating_sub(1) {
+            0 => q,
+            1 => first,
+            _ if harmonic_pair => first,
+            _ => second,
+        });
+    }
+    points
 }
 
 /// Byte offsets in `text` where a syllable of a Georgian word starts (the first syllable of each word excluded).
@@ -30,7 +35,13 @@ pub(super) fn unit_breaks(units: &[Unit]) -> Vec<usize> {
 /// ```
 #[total]
 pub fn syllable_breaks(text: &str) -> Vec<usize> {
-    words(text).iter().flat_map(|w| unit_breaks(&w.units).into_iter().map(|i| w.units[i].start)).collect()
+    let mut output = Vec::new();
+    for word in words(text) {
+        for index in unit_breaks(&word.units) {
+            if let Some(unit) = word.units.get(index) { output.push(unit.start); }
+        }
+    }
+    output
 }
 
 /// The syllables of one word (a word without a vowel is one syllable; text that is not Georgian is one piece).
@@ -44,10 +55,12 @@ pub fn syllables(word: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut last = 0;
     for at in syllable_breaks(word) {
-        out.push(&word[last..at]);
-        last = at;
+        if let Some(piece) = word.get(last..at) {
+            out.push(piece);
+            last = at;
+        }
     }
-    out.push(&word[last..]);
+    if let Some(tail) = word.get(last..) { out.push(tail); }
     out
 }
 

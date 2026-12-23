@@ -93,7 +93,7 @@ enum Cell {
 /// characters whole.
 #[total]
 pub fn render(font: &Font, text: &str) -> String {
-    if font.kind == Kind::Sample {
+    if matches!(font.kind, Kind::Sample) {
         return sample(text);
     }
     let upper = text.to_uppercase();
@@ -135,11 +135,10 @@ pub fn render(font: &Font, text: &str) -> String {
 fn sample(text: &str) -> String
     ensures { (chars : List ℕ) → Encodes chars text.now → result ≡ art.sample chars }
 {
-    let mut out = String::from("჻");
-    for (i, c) in text.chars().enumerate() {
-        if i > 0 {
-            out.push('჻');
-        }
+    if text.is_empty() { return String::from("჻჻"); }
+    let mut out = String::new();
+    for c in text.chars() {
+        out.push('჻');
         out.push(c);
     }
     out.push('჻');

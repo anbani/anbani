@@ -76,9 +76,9 @@ pub fn parse(s: &str) -> Result<Rgb, ArtError> {
     if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(bad());
     }
-    let digit = |i: usize, n: usize| u8::from_str_radix(&hex[i..i + n], 16).map_err(|_| bad());
+    let digit = |i: usize, n: usize| hex.get(i..i.saturating_add(n)).ok_or_else(bad).and_then(|part| u8::from_str_radix(part, 16).map_err(|_| bad()));
     match hex.len() {
-        3 => Ok(Rgb(digit(0, 1)? * 17, digit(1, 1)? * 17, digit(2, 1)? * 17)),
+        3 => Ok(Rgb(digit(0, 1)?.saturating_mul(17), digit(1, 1)?.saturating_mul(17), digit(2, 1)?.saturating_mul(17))),
         6 => Ok(Rgb(digit(0, 2)?, digit(2, 2)?, digit(4, 2)?)),
         _ => Err(bad()),
     }
@@ -143,7 +143,8 @@ impl Gradient {
         let segment = segment as usize;
         let (from, to) = (self.stops[segment], self.stops[segment + 1]);
         let mix = |x: u8, y: u8| {
-            let v = (u128::from(x) * (steps - offset) + u128::from(y) * offset + steps / 2) / steps;
+            let v = u128::from(x).saturating_mul(steps.saturating_sub(offset))
+                .saturating_add(u128::from(y).saturating_mul(offset)).saturating_add(steps / 2) / steps;
             u8::try_from(v).unwrap_or(u8::MAX)
         };
         Rgb(mix(from.0, to.0), mix(from.1, to.1), mix(from.2, to.2))
@@ -157,7 +158,7 @@ pub fn ansi256(c: Rgb) -> u8 {
     let mut best = (u32::MAX, 16u8);
     for index in 16u8..=255 {
         let rgb = if index < 232 {
-            let k = index - 16;
+            let k = index.saturating_sub(16);
             Rgb(level(k / 36), level(k / 6 % 6), level(k % 6))
         } else {
             let g = (index - 232) * 10 + 8;
@@ -175,16 +176,16 @@ pub fn ansi256(c: Rgb) -> u8 {
 #[total]
 pub fn ansi16(c: Rgb) -> u8 {
     let mut best = (u32::MAX, 0u8);
-    for (i, rgb) in (0u8..).zip(XTERM16) {
+    for (i, rgb) in XTERM16.into_iter().enumerate() {
         let d = c.distance(rgb);
         if d < best.0 {
-            best = (d, i);
+            best = (d, u8::try_from(i).unwrap_or(15));
         }
     }
     if best.1 < 8 {
-        30 + best.1
+        30u8.saturating_add(best.1)
     } else {
-        82 + best.1
+        82u8.saturating_add(best.1)
     }
 }
 
@@ -278,7 +279,7 @@ pub fn html(art: &str, g: Option<&Gradient>) -> String {
         }
         let mut current: Option<Rgb> = None;
         for (ch, colour) in line {
-            if let Some(c) = colour.filter(|c| Some(*c) != current) {
+            if let Some(c) = colour.filter(|c| current.is_none_or(|prior| prior.0 != c.0 || prior.1 != c.1 || prior.2 != c.2)) {
                 if current.is_some() {
                     out.push_str("</span>");
                 }

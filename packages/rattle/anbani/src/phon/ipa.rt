@@ -30,14 +30,15 @@ fn push_phonetic(out: &mut String, c: char) {
     append_letter(out, c, 1, 6);
 }
 
+#[total]
 const fn is_voiceless(c: char) -> bool {
     matches!(c, 'ფ' | 'თ' | 'ქ' | 'ც' | 'ჩ' | 'პ' | 'ტ' | 'კ' | 'ყ' | 'წ' | 'ჭ' | 'ს' | 'შ' | 'ხ' | 'ჰ')
 }
 
 #[total]
 fn narrow(units: &[Unit], i: usize) -> Option<&'static str> {
-    let next = units.get(i + 1).map(|u| u.base);
-    match (units[i].base, next) {
+    let next = units.get(i.saturating_add(1)).map(|u| u.base);
+    match (units.get(i)?.base, next) {
         ('რ', _) => Some("ɾ"),
         ('ლ', Some('ა' | 'ო' | 'უ')) => Some("ɫ"),
         ('ვ', Some(n)) if is_voiceless(n) => Some("f"),
@@ -58,7 +59,8 @@ fn word_ipa(out: &mut String, text: &str, units: &[Unit], opts: Ipa) {
         if opts.syllables && breaks.contains(&i) {
             out.push('.');
         }
-        let mut chars = text[unit.start..unit.end].chars();
+        let Some(piece) = text.get(unit.start..unit.end) else { continue; };
+        let mut chars = piece.chars();
         let rule = if opts.narrow { narrow(units, i) } else { None };
         match (rule, chars.next()) {
             (Some(value), Some(_)) => out.push_str(value),
@@ -82,11 +84,11 @@ pub fn ipa(text: &str, opts: Ipa) -> String {
     let mut out = String::new();
     let mut last = 0;
     for w in words(text) {
-        text[last..w.start].chars().for_each(|c| push_phonetic(&mut out, c));
+        if let Some(prefix) = text.get(last..w.start) { prefix.chars().for_each(|c| push_phonetic(&mut out, c)); }
         word_ipa(&mut out, text, &w.units, opts);
         last = w.end;
     }
-    text[last..].chars().for_each(|c| push_phonetic(&mut out, c));
+    if let Some(tail) = text.get(last..) { tail.chars().for_each(|c| push_phonetic(&mut out, c)); }
     out
 }
 
@@ -116,17 +118,17 @@ pub fn ssml(text: &str, opts: Ipa) -> String {
     let mut out = String::from(r#"<speak version="1.1" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ka-GE">"#);
     let mut last = 0;
     for w in words(text) {
-        push_escaped(&mut out, &text[last..w.start]);
+        if let Some(prefix) = text.get(last..w.start) { push_escaped(&mut out, prefix); }
         let mut ph = String::new();
         word_ipa(&mut ph, text, &w.units, opts);
         out.push_str(r#"<phoneme alphabet="ipa" ph=""#);
         push_escaped(&mut out, &ph);
         out.push_str(r#"">"#);
-        push_escaped(&mut out, &text[w.start..w.end]);
+        if let Some(word) = text.get(w.start..w.end) { push_escaped(&mut out, word); }
         out.push_str("</phoneme>");
         last = w.end;
     }
-    push_escaped(&mut out, &text[last..]);
+    if let Some(tail) = text.get(last..) { push_escaped(&mut out, tail); }
     out.push_str("</speak>");
     out
 }

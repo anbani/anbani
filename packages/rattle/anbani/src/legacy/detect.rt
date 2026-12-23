@@ -44,12 +44,13 @@ enum Kind {
 }
 
 impl Kind {
+    #[total]
     fn emission(self) -> Option<i128> {
         match self {
             Self::Latin => None,
             Self::Neutral => Some(0),
             Self::Font(score) => Some(score),
-            Self::CodePage { academy, ps, uniform } => Some(uniform - academy.min(ps)),
+            Self::CodePage { academy, ps, uniform } => Some(uniform.saturating_sub(academy.min(ps))),
         }
     }
 }
@@ -60,14 +61,17 @@ struct Token {
     kind: Kind,
 }
 
+#[total]
 const fn is_font_capital(c: char) -> bool {
     matches!(c, 'T' | 'S' | 'C' | 'W' | 'R' | 'Z' | 'J')
 }
 
+#[total]
 const fn is_latin1_letter(c: char) -> bool {
     matches!(c, '\u{C0}'..='\u{FF}')
 }
 
+#[total]
 const fn is_letter(c: char) -> bool {
     c.is_ascii_alphabetic() || is_latin1_letter(c)
 }
@@ -79,11 +83,19 @@ fn is_protected(token: &str) -> bool {
         return true;
     }
     let cs: Vec<char> = token.chars().collect();
-    cs.windows(2).any(|w| {
-        (w[0].is_ascii_digit() && is_letter(w[1]))
-            || (is_letter(w[0]) && w[1].is_ascii_digit())
-            || (is_letter(w[0]) && w[1] == '(')
-    }) || cs.windows(3).any(|w| is_letter(w[0]) && matches!(w[1], '.' | ':') && is_letter(w[2]))
+    for window in cs.windows(2) {
+        let a = window.first().copied().unwrap_or('\0');
+        let b = window.get(1).copied().unwrap_or('\0');
+        if (a.is_ascii_digit() && is_letter(b)) || (is_letter(a) && b.is_ascii_digit())
+            || (is_letter(a) && b == '(') { return true; }
+    }
+    for window in cs.windows(3) {
+        let a = window.first().copied().unwrap_or('\0');
+        let b = window.get(1).copied().unwrap_or('\0');
+        let c = window.get(2).copied().unwrap_or('\0');
+        if is_letter(a) && matches!(b, '.' | ':') && is_letter(c) { return true; }
+    }
+    false
 }
 
 #[total]
@@ -92,18 +104,20 @@ fn trigram_cost(table: &[u8], n: usize, word: &str, georgian: bool) -> i128 {
     if n == 0 || n > 34 || table.len() != n * n * n { return 0; }
     let boundary = n - 1;
     let (mut a, mut b) = (boundary, boundary);
-    let mut total = 0;
+    let mut total = 0i128;
     for character in word.chars() {
         let symbol = if georgian { ka_index(character) } else { en_index(character) };
         if let Some(c) = symbol.filter(|index| *index < n) {
-            total += i128::from(table[(a * n + b) * n + c]);
+            let index = a.saturating_mul(n).saturating_add(b).saturating_mul(n).saturating_add(c);
+            total = total.saturating_add(i128::from(table.get(index).copied().unwrap_or(0)));
             (a, b) = (b, c);
         } else {
-            total += UNKNOWN_SYMBOL;
+            total = total.saturating_add(UNKNOWN_SYMBOL);
             (a, b) = (boundary, boundary);
         }
     }
-    total + i128::from(table[(a * n + b) * n + boundary])
+    let index = a.saturating_mul(n).saturating_add(b).saturating_mul(n).saturating_add(boundary);
+    total.saturating_add(i128::from(table.get(index).copied().unwrap_or(0)))
 }
 
 #[total]
@@ -123,33 +137,35 @@ fn ka_cost(word: &str) -> i128 {
 
 #[total]
 fn font_score(word: &str) -> i128 {
-    word.split('-')
-        .filter(|part| !part.is_empty())
-        .map(|part| {
-            let en = trigram_cost(tables::EN_TRIGRAM_COST, tables::EN_SYMBOLS, part, false);
-            let ka = ka_cost(&decode(part, Encoding::AcadNusx));
-            let inside: i128 = part.chars().skip(1).filter(|&c| is_font_capital(c)).map(|_| INSIDE_CAPITAL).sum();
-            let initial = if part.starts_with(is_font_capital) { INITIAL_CAPITAL } else { 0 };
-            en - ka + inside - initial
-        })
-        .sum()
+    let mut score = 0i128;
+    for part in word.split('-').filter(|part| !part.is_empty()) {
+        let en = trigram_cost(tables::EN_TRIGRAM_COST, tables::EN_SYMBOLS, part, false);
+        let ka = ka_cost(&decode(part, Encoding::AcadNusx));
+        let mut inside = 0i128;
+        for c in part.chars().skip(1) {
+            if is_font_capital(c) { inside = inside.saturating_add(INSIDE_CAPITAL); }
+        }
+        let initial = if part.chars().next().is_some_and(is_font_capital) { INITIAL_CAPITAL } else { 0 };
+        score = score.saturating_add(en.saturating_sub(ka).saturating_add(inside).saturating_sub(initial));
+    }
+    score
 }
 
 #[total]
 fn code_page_costs(word: &str) -> Kind {
-    let (mut academy, mut ps, mut uniform) = (0, 0, 0);
+    let (mut academy, mut ps, mut uniform) = (0i128, 0i128, 0i128);
     for part in word.split('-').filter(|part| !part.is_empty()) {
-        academy += ka_cost(&decode(part, Encoding::Academy));
-        ps += ka_cost(&decode(part, Encoding::Ps));
-        uniform += UNKNOWN_SYMBOL * (i128::try_from(part.chars().count()).unwrap_or(i128::MAX / 64) + 1);
+        academy = academy.saturating_add(ka_cost(&decode(part, Encoding::Academy)));
+        ps = ps.saturating_add(ka_cost(&decode(part, Encoding::Ps)));
+        uniform = uniform.saturating_add(UNKNOWN_SYMBOL.saturating_mul(i128::try_from(part.chars().count()).unwrap_or(i128::MAX / 64).saturating_add(1)));
     }
     Kind::CodePage { academy, ps, uniform }
 }
 
 #[total]
 fn classify(text: &str, range: Range<usize>) -> Token {
-    let token = &text[range.clone()];
     let neutral = Token { core: range.clone(), kind: Kind::Neutral };
+    let Some(token) = text.get(range.clone()) else { return neutral; };
     if is_protected(token) {
         return Token { core: range, kind: Kind::Latin };
     }
@@ -159,8 +175,8 @@ fn classify(text: &str, range: Range<usize>) -> Token {
     let Some((last, last_char)) = token.char_indices().rev().find(|&(_, c)| is_letter(c)) else {
         return neutral;
     };
-    let (mut lo, mut hi) = (range.start + first, range.start + last + last_char.len_utf8());
-    let word = &text[lo..hi];
+    let (mut lo, mut hi) = (range.start.saturating_add(first), range.start.saturating_add(last).saturating_add(last_char.len_utf8()));
+    let Some(word) = text.get(lo..hi) else { return neutral; };
     let has_ascii = word.chars().any(|c| c.is_ascii_alphabetic());
     if word.chars().any(|c| !is_letter(c) && c != '-') {
         return Token { core: range, kind: if has_ascii { Kind::Latin } else { Kind::Neutral } };
@@ -175,11 +191,11 @@ fn classify(text: &str, range: Range<usize>) -> Token {
     if !font {
         return Token { core: range, kind: Kind::Latin };
     }
-    if text[range.start..lo].ends_with('`') {
-        lo -= 1;
+    if text.get(range.start..lo).is_some_and(|prefix| prefix.ends_with('`')) {
+        lo = lo.saturating_sub(1);
     }
-    if text[hi..range.end].starts_with('~') {
-        hi += 1;
+    if text.get(hi..range.end).is_some_and(|suffix| suffix.starts_with('~')) {
+        hi = hi.saturating_add(1);
     }
     Token { core: lo..hi, kind: Kind::Font(font_score(word)) }
 }
@@ -210,17 +226,17 @@ fn georgian_states(tokens: &[Token]) -> Vec<bool> {
     let (mut latin, mut georgian) = (0, IMPOSSIBLE);
     let mut back = Vec::with_capacity(tokens.len());
     for token in tokens {
-        let latin_from_georgian = georgian - SWITCH > latin;
-        let georgian_from_georgian = georgian >= latin - SWITCH;
-        let next_latin = latin.max(georgian - SWITCH);
-        let next_georgian = token.kind.emission().map_or(IMPOSSIBLE, |e| georgian.max(latin - SWITCH) + e);
+        let latin_from_georgian = georgian.saturating_sub(SWITCH) > latin;
+        let georgian_from_georgian = georgian >= latin.saturating_sub(SWITCH);
+        let next_latin = latin.max(georgian.saturating_sub(SWITCH));
+        let next_georgian = token.kind.emission().map_or(IMPOSSIBLE, |e| georgian.max(latin.saturating_sub(SWITCH)).saturating_add(e));
         back.push((latin_from_georgian, georgian_from_georgian));
         (latin, georgian) = (next_latin, next_georgian.max(IMPOSSIBLE));
     }
     let mut states = vec![false; tokens.len()];
-    let mut in_georgian = georgian - SWITCH > latin;
+    let mut in_georgian = georgian.saturating_sub(SWITCH) > latin;
     for (i, &(latin_from, georgian_from)) in back.iter().enumerate().rev() {
-        states[i] = in_georgian;
+        if let Some(state) = states.get_mut(i) { *state = in_georgian; }
         in_georgian = if in_georgian { georgian_from } else { latin_from };
     }
     states
@@ -233,12 +249,12 @@ struct Run {
 }
 
 #[total]
-fn build(text: &str, group: &[&Token], font: bool) -> Run {
+fn build(text: &str, group: &[&Token], font: bool) -> Option<Run> {
     let encoding = if font {
         Encoding::AcadNusx
     } else {
-        let (academy, ps) = group.iter().fold((0, 0), |(a, p), t| match t.kind {
-            Kind::CodePage { academy, ps, .. } => (a + academy, p + ps),
+        let (academy, ps) = group.iter().fold((0i128, 0i128), |(a, p), t| match t.kind {
+            Kind::CodePage { academy, ps, .. } => (a.saturating_add(academy), p.saturating_add(ps)),
             _ => (a, p),
         });
         if ps < academy {
@@ -247,25 +263,26 @@ fn build(text: &str, group: &[&Token], font: bool) -> Run {
             Encoding::Academy
         }
     };
-    let (start, end) = (group[0].core.start, group[group.len() - 1].core.end);
+    let (start, end) = (group.first()?.core.start, group.last()?.core.end);
     let mut decoded = String::new();
     let mut at = start;
     for token in group {
-        decoded.push_str(&text[at..token.core.start]);
-        decoded.push_str(&decode(&text[token.core.clone()], encoding));
+        decoded.push_str(text.get(at..token.core.start)?);
+        decoded.push_str(&decode(text.get(token.core.clone())?, encoding));
         at = token.core.end;
     }
-    let score = group.iter().filter_map(|t| t.kind.emission()).sum();
-    let chars_before = text[..start].chars().count();
+    let score = group.iter().filter_map(|t| t.kind.emission()).fold(0i128, |total, score| total.saturating_add(score));
+    let chars_before = text.get(..start)?.chars().count();
+    let original = text.get(start..end)?;
     let span = Span {
         start: chars_before,
-        end: chars_before + text[start..end].chars().count(),
+        end: chars_before.saturating_add(original.chars().count()),
         encoding,
-        original: String::from(&text[start..end]),
+        original: String::from(original),
         decoded,
         score,
     };
-    Run { bytes: start..end, span }
+    Some(Run { bytes: start..end, span })
 }
 
 #[total]
@@ -284,7 +301,7 @@ fn runs(text: &str) -> Vec<Run> {
         };
         let joins = georgian && font.is_some_and(|f| group.is_empty() || f == group_font);
         if !joins && !group.is_empty() {
-            out.push(build(text, &group, group_font));
+            if let Some(run) = build(text, &group, group_font) { out.push(run); }
             group.clear();
         }
         if let (true, Some(f)) = (georgian, font) {
@@ -293,7 +310,7 @@ fn runs(text: &str) -> Vec<Run> {
         }
     }
     if !group.is_empty() {
-        out.push(build(text, &group, group_font));
+        if let Some(run) = build(text, &group, group_font) { out.push(run); }
     }
     out
 }
@@ -325,10 +342,12 @@ pub fn decode_auto(text: &str) -> (String, Vec<Span>) {
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
     for run in &runs {
-        out.push_str(&text[at..run.bytes.start]);
+        let Some(prefix) = text.get(at..run.bytes.start) else { return (String::from(text), Vec::new()); };
+        out.push_str(prefix);
         out.push_str(&run.span.decoded);
         at = run.bytes.end;
     }
-    out.push_str(&text[at..]);
+    let Some(suffix) = text.get(at..) else { return (String::from(text), Vec::new()); };
+    out.push_str(suffix);
     (out, runs.into_iter().map(|r| r.span).collect())
 }

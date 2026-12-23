@@ -78,11 +78,11 @@ impl Segmentation {
     #[total]
 
     fn score(&self, known: bool) -> usize {
-        let slots = [self.preverb, self.person, self.version].iter().flatten().count();
+        let slots = usize::from(self.preverb.is_some()) + usize::from(self.person.is_some()) + usize::from(self.version.is_some());
         let chars = self.root.chars().count();
-        let boost = if known && KNOWN_ROOTS.contains(&self.root.as_str()) { 1000 } else { 0 };
+        let boost: usize = if known && KNOWN_ROOTS.contains(&self.root.as_str()) { 1000 } else { 0 };
         let penalty = chars.saturating_sub(4).saturating_mul(2).saturating_add(if chars < 2 { 4 } else { 0 });
-        (boost + self.suffixes.len() * 3 + slots * 2 + 100).saturating_sub(penalty)
+        boost.saturating_add(self.suffixes.len().saturating_mul(3)).saturating_add(slots.saturating_mul(2)).saturating_add(100).saturating_sub(penalty)
     }
 }
 
@@ -93,25 +93,22 @@ fn is_consonant(c: char) -> bool {
 
 #[total]
 fn suffix_splits(rest: &str) -> Vec<(String, Vec<&'static str>)> {
-    #[total]
-    fn go(s: &str, layer: usize, acc: &mut Vec<&'static str>, out: &mut Vec<(String, Vec<&'static str>)>) {
-        if layer == 0 || layer > SUFFIX_LAYERS.len() {
-            out.push((s.to_string(), acc.iter().rev().copied().collect()));
-            return;
-        }
-        let layer_members = SUFFIX_LAYERS[layer - 1];
-        go(s, layer - 1, acc, out);
-        for m in layer_members {
-            if let Some(stem) = s.strip_suffix(m).filter(|st| !st.is_empty()) {
-                acc.push(m);
-                go(stem, layer - 1, acc, out);
-                acc.pop();
+    let mut states: Vec<(String, Vec<&'static str>)> = vec![(String::from(rest), Vec::new())];
+    for layer in SUFFIX_LAYERS.iter().rev() {
+        let mut next = Vec::new();
+        for (stem, suffixes) in states {
+            next.push((stem.clone(), suffixes.clone()));
+            for member in *layer {
+                if let Some(shorter) = stem.strip_suffix(*member).filter(|s| !s.is_empty()) {
+                    let mut added = suffixes.clone();
+                    added.push(*member);
+                    next.push((String::from(shorter), added));
+                }
             }
         }
+        states = next;
     }
-    let mut out = Vec::new();
-    go(rest, SUFFIX_LAYERS.len(), &mut Vec::new(), &mut out);
-    out
+    states.into_iter().map(|(stem, suffixes)| (stem, suffixes.into_iter().rev().collect())).collect()
 }
 
 #[total]
@@ -139,7 +136,8 @@ pub(super) fn ranked(form: &str, known: bool) -> Vec<Segmentation> {
                         continue;
                     }
                     let seg = Segmentation { preverb, person, version, root, suffixes };
-                    if !out.contains(&seg) {
+                    if !out.iter().any(|current| current.preverb == seg.preverb && current.person == seg.person
+                        && current.version == seg.version && current.root == seg.root && current.suffixes == seg.suffixes) {
                         out.push(seg);
                     }
                 }
@@ -181,7 +179,7 @@ fn rows() -> Vec<Row> {
                     if !form.is_empty() { rows.push((form, lemma, screeve, (k % 6) as u8, "")); }
                 }
             }
-            lemma += 1;
+            lemma = lemma.saturating_add(1);
         }
     }
     rows
@@ -205,13 +203,15 @@ pub fn analyze(form: &str, max_guesses: usize) -> Vec<Analysis> {
         })
         .collect();
     let curated: Vec<String> = out.iter().map(|a| a.segmentation.clone()).collect();
-    let guesses = segment(form).into_iter().filter(|s| !curated.contains(&s.hyphenated()));
-    out.extend(guesses.take(max_guesses).map(|s| Analysis {
-        lemma: None,
-        screeve: None,
-        person: None,
-        segmentation: s.hyphenated(),
-    }));
+    let mut count = 0usize;
+    for guess in segment(form) {
+        if count >= max_guesses { break; }
+        let rendered = guess.hyphenated();
+        if !curated.contains(&rendered) {
+            out.push(Analysis { lemma: None, screeve: None, person: None, segmentation: rendered });
+            count = count.saturating_add(1);
+        }
+    }
     out
 }
 
@@ -254,7 +254,7 @@ pub fn conjugate(name: &str) -> Option<Paradigm> {
         .into_iter()
         .filter_map(|screeve| {
             let mut cells: [Vec<&'static str>; 6] = Default::default();
-            for row in mine.iter().filter(|r| r.2 == screeve) {
+            for row in mine.iter().filter(|r| r.2 as u8 == screeve as u8) {
                 if let Some(cell) = cells.get_mut(usize::from(row.3)) {
                     cell.push(row.0);
                 }

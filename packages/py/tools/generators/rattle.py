@@ -487,8 +487,8 @@ def legacy_files(root: Path) -> dict[Path, bytes]:
         "from RattleGenerated.Prelude use List, ℕ, [], ◌∷◌", "",
     ]
     for name, pairs in (("DECODE", decoded), ("RELAYOUT", layouts)):
-        runtime.extend([f"pub const {name}: [(u8, u32, u32); {len(pairs)}] = [",
-                        *(f"    ({mode}, {c}, {mapped})," for mode, c, mapped in pairs), "];", ""])
+        runtime.extend([f"pub const {name}: [(u8, u32, char); {len(pairs)}] = [",
+                        *(f"    ({mode}, {c}, {morse.rs_char(chr(mapped))})," for mode, c, mapped in pairs), "];", ""])
         spec.extend([f"abbrev pub {name.lower()} : List (ℕ × ℕ × ℕ)", f"{name.lower()} = [",
                      ",\n".join(f"    ({mode}, {c}, {mapped})" for mode, c, mapped in pairs), "]", ""])
     for name, alphabet in (("KA", legacy.MKHEDRULI), ("EN", list(legacy.LATIN))):

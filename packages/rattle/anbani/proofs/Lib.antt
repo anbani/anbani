@@ -12,6 +12,11 @@ use Rattle.anbani.specs.Contractions as contractions
 use Rattle.anbani.specs.Preprocessing as preprocessing
 use Rattle.anbani.specs.Statistics as statistics
 use Rattle.anbani.specs.LetterNumbers as letter_model
+use Rattle.anbani.specs.Legacy as legacy
+use Rattle.anbani.specs.Normalize as normalization
+use Rattle.anbani.specs.Art as art
+use Rattle.anbani.specs.Phon as phon
+from RattleGenerated.Prelude use not
 from Rattle.anbani.specs.LetterNumbersData use ten_thousand
 from RattleGenerated.Prelude use leb
 from Prim.Native.Nat use ◌/◌
@@ -1673,3 +1678,42 @@ letter_numbers-to_letters-returns known =
         append_assoc top thousands (hundreds ++ (tens ++ ones)) in
     let exact = fourth ∙ ap encode_all grouped in
     grind (exact, known.if-number-eq0.is, known.if-number-gt19999.is)
+
+
+pub legacy-decode_index-loop-c-preserved : needs.legacy-decode_index-loop-c-preserved-goal
+legacy-decode_index-loop-c-preserved known =
+    let mapper = λ c. encode (legacy.decode_scalar known.args.mode c) in
+    let before = known.loop-c.c-iterator in
+    let after = known.borrow-next.new in
+    let c = known.in-Some.field-0 in
+    let actual : known.borrow-push.new ≡ known.loop-c.output ++ mapper c = grind in
+    subst (alphabet.ByteAccumulator mapper known.args.text.now after) (sym actual)
+        (bytes-step mapper known.args.text.now before known.loop-c.output c after known.loop-c.invariant grind)
+
+pub legacy-decode_index-returns : needs.legacy-decode_index-returns-goal
+legacy-decode_index-returns known chars encoded =
+    let mapper = λ c. encode (legacy.decode_scalar known.args.mode c) in
+    let output = known.loop-c.output in
+    let empty : known.loop-c.c-iterator ≡ [] = grind in
+    let finished = subst (λ remaining. alphabet.ByteAccumulator mapper known.args.text.now remaining output)
+        empty known.loop-c.invariant in
+    grind (bytes-finish mapper known.args.text.now output finished chars encoded, known.if-mode-eq3.is)
+
+pub legacy-relayout_index-loop-c-preserved : needs.legacy-relayout_index-loop-c-preserved-goal
+legacy-relayout_index-loop-c-preserved known =
+    let mapper = λ c. encode (legacy.relayout_scalar known.args.mode c) in
+    let before = known.loop-c.c-iterator in
+    let after = known.borrow-next.new in
+    let c = known.in-Some.field-0 in
+    let actual : known.borrow-push.new ≡ known.loop-c.output ++ mapper c = grind in
+    subst (alphabet.ByteAccumulator mapper known.args.text.now after) (sym actual)
+        (bytes-step mapper known.args.text.now before known.loop-c.output c after known.loop-c.invariant grind)
+
+pub legacy-relayout_index-returns : needs.legacy-relayout_index-returns-goal
+legacy-relayout_index-returns known chars encoded =
+    let mapper = λ c. encode (legacy.relayout_scalar known.args.mode c) in
+    let output = known.loop-c.output in
+    let empty : known.loop-c.c-iterator ≡ [] = grind in
+    let finished = subst (λ remaining. alphabet.ByteAccumulator mapper known.args.text.now remaining output)
+        empty known.loop-c.invariant in
+    bytes-finish mapper known.args.text.now output finished chars encoded

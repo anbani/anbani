@@ -28,6 +28,11 @@ fn present(value: &'static str) -> Option<&'static str> {
 }
 
 #[total]
+fn table_cell(table: usize, row: usize) -> &'static str {
+    TABLES.get(table).and_then(|cells| cells.get(row)).copied().unwrap_or("")
+}
+
+#[total]
 pub fn alphabet(name: &str) -> Result<Vec<Letter>, ArtError> {
     let key = canonical(name);
     let selected = match key {
@@ -40,7 +45,7 @@ pub fn alphabet(name: &str) -> Result<Vec<Letter>, ArtError> {
     let mut letters = Vec::new();
     for row in 0..48 {
         if row == 43 { continue; }
-        let mut chars = TABLES[selected][row].chars();
+        let mut chars = table_cell(selected, row).chars();
         let character = match (chars.next(), chars.next()) {
             (Some(c), None) => c,
             _ => continue,
@@ -54,7 +59,7 @@ pub fn alphabet(name: &str) -> Result<Vec<Letter>, ArtError> {
                 break;
             }
         }
-        let triad = [present(TABLES[1][row]), present(TABLES[2][row]), present(TABLES[3][row]), present(TABLES[4][row])];
+        let triad = [present(table_cell(1, row)), present(table_cell(2, row)), present(table_cell(3, row)), present(table_cell(4, row))];
         let mut buffer = [0u8; 4];
         let mut utf8 = String::new();
         for (index, byte) in character.encode_utf8(&mut buffer).bytes().enumerate() {
@@ -65,10 +70,10 @@ pub fn alphabet(name: &str) -> Result<Vec<Letter>, ArtError> {
         let lookalikes = if selected == 1 { candidates(character) } else { &[] };
         letters.push(Letter {
             row, letter: character, codepoint: format!("U+{:04X}", character as u32), utf8,
-            name: present(TABLES[0][known_row]),
+            name: present(table_cell(0, known_row)),
             numeral: if numeral == 0 { None } else { Some(numeral) },
-            case_partner: present(TABLES[partner][known_row]),
-            ipa: present(TABLES[6][known_row]), triad,
+            case_partner: present(table_cell(partner, known_row)),
+            ipa: present(table_cell(6, known_row)), triad,
             homoglyphs: &lookalikes[..lookalikes.len().min(3)],
         });
     }

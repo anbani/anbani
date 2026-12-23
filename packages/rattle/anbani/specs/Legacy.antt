@@ -16,12 +16,10 @@ abbrev pub relayout_scalar : ℕ → ℕ → ℕ
 relayout_scalar mode c = mapped mode c layout_map
 
 abbrev pub decode_other : ℕ → List ℕ → List ℕ
-decode_other _ [] = []
-decode_other mode (c ∷ rest) = encode (decode_scalar mode c) ++ decode_other mode rest
+decode_other mode chars = alphabet.map_bytes (λ c. encode (decode_scalar mode c)) chars
 
 abbrev pub decode : ℕ → List ℕ → List ℕ
 decode mode chars = cond (eqb mode 3) (alphabet.convert 17 1 chars) (decode_other mode chars)
 
 abbrev pub relayout : ℕ → List ℕ → List ℕ
-relayout _ [] = []
-relayout mode (c ∷ rest) = encode (relayout_scalar mode c) ++ relayout mode rest
+relayout mode chars = alphabet.map_bytes (λ c. encode (relayout_scalar mode c)) chars
