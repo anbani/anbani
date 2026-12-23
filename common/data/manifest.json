@@ -30,7 +30,8 @@
       "consumers": [
         "js",
         "python",
-        "rust"
+        "rust",
+        "rattle"
       ],
       "notice": "Proposed Kartvelian Morse layout (anbani.js 3.5.0), serialized as JSON without reordering or Unicode normalization."
     },

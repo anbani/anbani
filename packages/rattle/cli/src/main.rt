@@ -86,6 +86,28 @@ fn dispatch(operation: &str, text: &str, arguments: &[String]) -> u8 {
                 Err(_) => { eprintln!("interpretation rejected"); 2 }
             }
         }
+        "morse.encode" | "morse.decode" => {
+            let profile = if arguments.is_empty() {
+                anbani::morse::Profile::MKHEDRULI
+            } else if arguments.len() == 1 {
+                match anbani::morse::Profile::parse(arguments[0].as_str()) {
+                    Some(value) => value,
+                    None => { eprintln!("unknown Morse profile"); return 2; }
+                }
+            } else {
+                eprintln!("unexpected argument");
+                return 2;
+            };
+            if operation == "morse.encode" {
+                let value = anbani::morse::encode(text, profile);
+                print_json_string(value.as_str());
+                return 0;
+            }
+            match anbani::morse::decode(text, profile) {
+                Ok(value) => { print_json_string(value.as_str()); 0 }
+                Err(error) => { eprintln!("invalid Morse token {}", error.token); 2 }
+            }
+        }
         _ => { eprintln!("unsupported operation"); 2 }
     }
 }
@@ -116,7 +138,7 @@ fn main() -> u8 {
             0
         }
         "capabilities" => {
-            println!("{}", "[\"core.classify\",\"core.convert\",\"core.interpret\",\"toolkit.numeric_value\"]");
+            println!("{}", "[\"core.classify\",\"core.convert\",\"core.interpret\",\"toolkit.numeric_value\",\"morse.encode\",\"morse.decode\"]");
             0
         }
         "call" | "call-stdin" => {

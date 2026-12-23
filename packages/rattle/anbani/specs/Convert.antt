@@ -1,12 +1,17 @@
 -- Public conversion semantics over the canonical names, positional tables,
--- and bicameral capital rules.
+-- bicameral capital rules and the Kartvelian Morse codec.
 from RattleGenerated.Prelude use
     List, None, Option, Some, [], Bool, cond, eqb, false, true, ℕ, ◌+◌, ◌∷◌
 from Rattle.core.specs.Traits.Cmp use text_eq
 use Rattle.anbani.specs.Alphabet as alphabet
+use Rattle.anbani.specs.Morse as morse
+from Rattle.core.specs.Text.Characters use characters_of
 use Rattle.anbani.specs.Bicameral as bicameral
 from Rattle.anbani.specs.AlphabetData use keys
 from Rattle.anbani.specs.NamesData use aliases, bicameral as styles, sources, versioned_targets
+
+abbrev pub morse_name : List ℕ
+morse_name = [ 107, 97, 114, 116, 118, 101, 108, 105, 97, 110, 95, 109, 111, 114, 115, 101 ]
 
 abbrev pub unknown_name : List ℕ
 unknown_name = [ 117, 110, 107, 110, 111, 119, 110 ]
@@ -25,7 +30,9 @@ source_in name (entry ∷ rest) =
     cond (text_eq entry.0 name) (Some entry.1) (source_in name rest)
 
 abbrev pub source : List ℕ → Option ℕ
-source name = source_in (canonical name) sources
+source name =
+    let key = canonical name in
+    cond (text_eq key morse_name) (Some 19) (source_in key sources)
 
 abbrev pub style_in : List ℕ → List (List ℕ × ℕ × ℕ) → Option (ℕ × ℕ)
 style_in _ [] = None
@@ -50,18 +57,21 @@ table_index name = table_in name 0 keys
 abbrev pub target : List ℕ → Option (ℕ × ℕ × ℕ)
 target name =
     let key = versioned (canonical name) in
-    elim (style key) [
-      | Some pair ↦ Some (1, pair.0, pair.1)
-      | None ↦ elim (table_index key) [
-        | Some index ↦ Some (0, index, 0)
-        | None ↦ None
-        ]
-    ]
+    cond (text_eq key morse_name) (Some (2, 0, 0))
+      (elim (style key) [
+        | Some pair ↦ Some (1, pair.0, pair.1)
+        | None ↦ elim (table_index key) [
+          | Some index ↦ Some (0, index, 0)
+          | None ↦ None
+          ]
+      ])
 
 abbrev pub resolved : List ℕ → ℕ → (ℕ × ℕ × ℕ) → Bool → Bool → Bool → List ℕ
 resolved chars source target sentence apostrophe verse =
     cond (eqb target.0 0) (alphabet.convert source target.1 chars)
+      (cond (eqb target.0 1)
         (bicameral.convert chars source target.1 target.2 sentence apostrophe verse)
+        (morse.encode false (cond (eqb source 1) chars (alphabet.convert_chars source 1 chars))))
 
 abbrev pub to_target : List ℕ → ℕ → List ℕ → Bool → Bool → Bool → Option (List ℕ)
 to_target chars source name sentence apostrophe verse =
@@ -73,7 +83,11 @@ to_target chars source name sentence apostrophe verse =
 abbrev pub convert : List ℕ → List ℕ → List ℕ → Bool → Bool → Bool → Option (List ℕ)
 convert chars input_name target_name sentence apostrophe verse =
     elim (source input_name) [
-      | Some index ↦ to_target chars index target_name sentence apostrophe verse
+      | Some index ↦ cond (eqb index 19)
+          (elim (morse.decode false chars) [
+            | Some decoded ↦ to_target (characters_of decoded) 1 target_name sentence apostrophe verse
+            | None ↦ None
+          ]) (to_target chars index target_name sentence apostrophe verse)
       | None ↦ None
     ]
 

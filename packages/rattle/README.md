@@ -30,7 +30,7 @@ local_path_override(module_name = "rattle", path = "/path/to/rattle/rattle")
 
 The package's `tools/checkout-upstream.sh`, `tools/restore-compiler.sh`, and `tools/install-bazelisk.sh` scripts fetch and verify the pinned compiler and Bazelisk on Linux. The root module in the Anbani checkout expects the upstream repository at `.rattle-upstream/` in the repository root.
 
-The preview API includes `anbani::classify(&str) -> &'static str`, `anbani::numeric_value(&str) -> Option<u64>`, `anbani::convert`, `anbani::convert_with` and `anbani::interpret`. Numeric overflow returns `None`; conversion returns a typed domain error for unsupported names or undetectable input. The conversion scope includes positional alphabets and the four Georgian bicameral styles. `anbani::convert::Options` controls sentence, verse and apostrophe capitalization.
+The preview API includes `anbani::classify(&str) -> &'static str`, `anbani::numeric_value(&str) -> Option<u64>`, `anbani::convert`, `anbani::convert_with` and `anbani::interpret`. Numeric overflow returns `None`; conversion returns a typed domain error for unsupported names or undetectable input. The conversion scope includes positional alphabets, the four Georgian bicameral styles and Kartvelian Morse. `anbani::convert::Options` controls sentence, verse and apostrophe capitalization.
 
 ## Native CLI
 
@@ -41,6 +41,7 @@ anbani-rattle call core.classify 'ანბანი'
 anbani-rattle call toolkit.numeric_value 'ჩქ'
 anbani-rattle call core.convert 'ანბანი' mkhedruli mtavruli
 anbani-rattle call core.interpret 'anbani' mkhedruli
+anbani-rattle call morse.encode 'ანბანი' mkhedruli
 printf '%s' 'ანბანი' | anbani-rattle call-stdin core.classify
 ```
 

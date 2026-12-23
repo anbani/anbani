@@ -5,6 +5,8 @@ pub mod Bicameral
 pub mod Abbreviations
 pub mod NamesData
 pub mod Convert
+pub mod MorseData
+pub mod Morse
 
 from Rattle.anbani.specs.Letters use mkhedruli, mtavruli, asomtavruli, nuskhuri, latin, cyrillic, braille, numerals
 from Rattle.core.specs.Text.Utf8 use Encodes

@@ -1,7 +1,11 @@
 #![targets("x86_64-linux")]
 
-fn main() -> u8 {
-    if anbani::classify("ანბანი") == "mkhedruli" && anbani::numeric_value("ჩქ") == Some(1600) {
+#[total]
+fn main() -> u8
+    ensures { result ≡ 0 }
+{
+    if anbani::classify("ანბანი") == "mkhedruli" && anbani::numeric_value("ჩქ") == Some(1600) &&
+        anbani::morse::roundtrip("ა☃") {
         0
     } else {
         1

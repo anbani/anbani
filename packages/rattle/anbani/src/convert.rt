@@ -1,19 +1,25 @@
-//! Native script conversion and interpretation.
+//! Native script conversion and interpretation, including Kartvelian Morse.
 use crate::alphabet::convert_unicameral;
 use crate::generated::alphabet::KEYS;
 use crate::generated::names::{ALIASES, BICAMERAL, SOURCES, VERSIONED_TARGETS};
 pub use crate::bicameral::Options;
+use crate::morse::{self, MorseError, Profile};
 
 ghost { use Rattle.anbani.specs.Convert as conversion };
 ghost { from Rattle.core.specs.Text.Utf8 use Encodes };
 
 
-/// Conversion failures identify unsupported names and undetectable input.
+const MORSE: &str = "kartvelian_morse";
+const MORSE_SOURCE: usize = 19;
+const MKHEDRULI: usize = 1;
+
+/// Conversion failures identify unsupported names, undetectable input and invalid Morse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConversionError {
     UnsupportedSource,
     UnsupportedTarget,
     UndetectableScript,
+    InvalidMorse(MorseError),
 }
 
 #[total]
@@ -33,6 +39,9 @@ fn source(name: &str) -> Option<usize>
     ensures { result ≡ conversion.source name.now }
 {
     let key = canonical(name);
+    if key == MORSE {
+        return Some(MORSE_SOURCE);
+    }
     for entry in &SOURCES {
         if entry.0 == key {
             return Some(entry.1);
@@ -78,12 +87,15 @@ fn table_index(name: &str) -> Option<usize>
     None
 }
 
-/// Mode 0 selects a table, while mode 1 selects an upper/lower pair.
+/// Modes 0, 1 and 2 select a positional table, bicameral pair or Morse codec.
 #[total]
 fn target(name: &str) -> Option<(u8, usize, usize)>
     ensures { result ≡ conversion.target name.now }
 {
     let key = versioned(canonical(name));
+    if key == MORSE {
+        return Some((2, 0, 0));
+    }
     if let Some(pair) = style(key) {
         return Some((1, pair.0, pair.1));
     }
@@ -102,7 +114,15 @@ fn convert_resolved(text: &str, from: usize, dest: (u8, usize, usize), options: 
 {
     match dest.0 {
         0 => convert_unicameral(text, from, dest.1),
-        _ => crate::bicameral::convert(text, from, dest.1, dest.2, options),
+        1 => crate::bicameral::convert(text, from, dest.1, dest.2, options),
+        _ => {
+            if from == MKHEDRULI {
+                morse::encode(text, Profile::MKHEDRULI)
+            } else {
+                let folded = convert_unicameral(text, from, MKHEDRULI);
+                morse::encode(folded.as_str(), Profile::MKHEDRULI)
+            }
+        }
     }
 }
 
@@ -120,7 +140,7 @@ fn convert_to(text: &str, from: usize, name: &str, options: Options) -> Result<S
     }
 }
 
-/// Convert from a positional alphabet, with default capitalization.
+/// Convert from a positional alphabet or Morse, with default capitalization.
 #[total]
 pub fn convert(text: &str, from: &str, to: &str) -> Result<String, ConversionError>
     ensures {
@@ -145,7 +165,14 @@ pub fn convert_with(text: &str, from: &str, to: &str, options: Options) -> Resul
         Some(index) => index,
         None => return Err(ConversionError::UnsupportedSource),
     };
-    convert_to(text, src, to, options)
+    if src == MORSE_SOURCE {
+        match morse::decode(text, Profile::MKHEDRULI) {
+            Ok(decoded) => convert_to(decoded.as_str(), MKHEDRULI, to, options),
+            Err(error) => Err(ConversionError::InvalidMorse(error)),
+        }
+    } else {
+        convert_to(text, src, to, options)
+    }
 }
 
 /// Detect the input script, fold bicameral text to its lower alphabet, and convert.
@@ -178,6 +205,7 @@ fn shared_conversion_examples() {
     options.verse = true;
     assert_eq!(convert_with("ერთი\nორი", "mkhedruli", "shanidziseuli", options).unwrap().as_str(), "Ⴄრთი\nႭრი");
     assert_eq!(convert("ჩავედით ქ. თბილისში", "mkhedruli", "shanidziseuli").unwrap().as_str(), "Ⴙავედით ქ. თბილისში");
+    assert_eq!(convert("ანბანი", "mkhedruli", MORSE).unwrap().as_str(), ".- -. -... .- -. ..");
     assert_eq!(interpret("Ⴀა", "asomtavruli").unwrap().as_str(), "ႠႠ");
     assert!(convert("ანბანი", "unknown", "mtavruli").is_err());
     assert!(interpret("12345", "mtavruli").is_err());

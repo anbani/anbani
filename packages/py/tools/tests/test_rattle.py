@@ -48,6 +48,32 @@ class RattleDataTests(unittest.TestCase):
                     self.assertEqual(index[SCRIPT_KEYS.index(source), ord(value)], values.index(value))
         self.assertEqual(len(index), len(rattle.source_index(alphabets)))
 
+    def test_canonical_morse_and_abbreviation_data(self):
+        import csv
+        from generators import morse
+        data = morse._layout((REPO_ROOT / morse.SOURCE).read_bytes())
+        direct = morse._direct(data)
+        self.assertEqual(len(direct), len(set(direct.values())))
+        spellings = morse.laz_matches(data)
+        self.assertEqual([len(key) for key, _ in spellings], sorted((len(key) for key, _ in spellings), reverse=True))
+        self.assertTrue(all(char in direct for _, char in spellings))
+        with (REPO_ROOT / rattle.ABBREVIATIONS).open(encoding="utf-8", newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        expected = list(dict.fromkeys(row["CONTRACTION"] for row in rows if "." in row["CONTRACTION"]))
+        keys = rattle.abbreviation_keys(rows)
+        self.assertEqual([key for key, _ in keys], expected)
+        self.assertEqual({key for key, final in keys if final}, set(rattle.SENTENCE_FINAL))
+
+    def test_shared_script_names_match_rust_contract(self):
+        import re
+        source = (REPO_ROOT / "packages/rs/crates/anbani-core/src/script.rs").read_text()
+        aliases = source.split("pub const ALIASES", 1)[1].split("];", 1)[0]
+        pairs = tuple(re.findall(r'\("([^"]+)", "([^"]+)"\)', aliases))
+        self.assertEqual(pairs, rattle.ALIASES)
+        bicameral = source.split("pub const BICAMERAL", 1)[1].split("];", 1)[0]
+        triples = tuple(re.findall(r'\("([^"]+)", "([^"]+)", "([^"]+)"\)', bicameral))
+        self.assertEqual(triples, rattle.BICAMERAL)
+
     def test_rattle_generated_bytes_are_current(self):
         for path, expected in rattle.render(REPO_ROOT).items():
             self.assertEqual((REPO_ROOT / path).read_bytes(), expected)
@@ -67,11 +93,11 @@ class RattleConformanceTests(unittest.TestCase):
         self.fixtures = load_fixtures(["golden.json"])
         self.support = json.loads((REPO_ROOT / "packages/rattle/support.json").read_text())
 
-    def test_declared_operations_select_alphabet_slice(self):
+    def test_declared_operations_select_morse_preview(self):
         selected = select_fixtures(self.support, self.fixtures)
         vectors = [v for _, data in selected for v in data["vectors"]]
         self.assertEqual({v["id"] for v in vectors}, set(self.support["operations"]))
-        self.assertEqual(len(vectors), 72)
+        self.assertEqual(len(vectors), 102)
 
     def test_alphabet_preview_selects_72_non_morse_vectors(self):
         support = {**self.support, "status": "preview", "conversion_scope": "non-morse",

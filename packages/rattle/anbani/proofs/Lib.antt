@@ -35,6 +35,7 @@ from std.Path use subst, sym, ◌≡◌
 
 pub mod Support
 pub mod AlphabetSupport
+pub mod MorseSupport
 
 pub script-classify_mask-loop-c-init : needs.script-classify_mask-loop-c-init-goal
 script-classify_mask-loop-c-init known =

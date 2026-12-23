@@ -1,0 +1,156 @@
+-- Kartvelian Morse semantics, including the exact JavaScript whitespace set,
+-- seven-decimal-digit Unicode escapes and the longest-first Laz spellings.
+from Prim.Native.Nat use zero, suc
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb,
+    not, take, true, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌/◌, ◌||◌, ◌∷◌
+from Rattle.core.specs.Text.Utf8 use encode as utf8, encode_all
+from Rattle.core.specs.Text.Characters use characters_of
+from Rattle.core.specs.Traits.Cmp use text_eq
+from Rattle.anbani.specs.MorseData use digits, direct, escape, laz, laz_reverse, word
+from native.List use get_or
+
+abbrev pub same : List ℕ → List ℕ → Bool
+same = text_eq
+
+abbrev pub prefix : List ℕ → List ℕ → Bool
+prefix [] _ = true
+prefix (_ ∷ _) [] = false
+prefix (a ∷ tail_a) (b ∷ tail_b) = eqb a b && prefix tail_a tail_b
+
+abbrev pub code_in : ℕ → List (ℕ × List ℕ) → Option (List ℕ)
+code_in _ [] = None
+code_in c (entry ∷ rest) = cond (eqb c entry.0) (Some entry.1) (code_in c rest)
+
+abbrev pub scalar_in : List ℕ → List (ℕ × List ℕ) → Option ℕ
+scalar_in _ [] = None
+scalar_in token (entry ∷ rest) =
+    cond (same entry.1 token) (Some entry.0) (scalar_in token rest)
+
+abbrev pub decimal : (width value : ℕ) → List (List ℕ)
+decimal zero _ = []
+decimal (suc width) value =
+    decimal width (value / 10) ++ [ get_or digits (value % 10) [] ]
+
+abbrev pub tokens_of : ℕ → List (List ℕ)
+tokens_of c =
+    cond (eqb c 32) [ word ]
+      (elim (code_in c direct) [
+        Some token ↦ [ token ]
+        | None ↦ escape ∷ decimal 7 c
+      ])
+
+abbrev pub laz_first : List ℕ → List (List ℕ × ℕ) → Option (ℕ × List ℕ)
+laz_first _ [] = None
+laz_first characters (entry ∷ rest) =
+    let spelling = characters_of entry.0 in
+    cond (prefix spelling characters) (Some (entry.1, drop (length spelling) characters))
+        (laz_first characters rest)
+
+abbrev pub encode_tokens : ℕ → Bool → List ℕ → List (List ℕ)
+encode_tokens zero _ _ = []
+encode_tokens (suc _) _ [] = []
+encode_tokens (suc fuel) latin (c ∷ rest) =
+    elim (cond latin (laz_first (c ∷ rest) laz) None) [
+      Some hit ↦ tokens_of hit.0 ++ encode_tokens fuel latin hit.1
+      | None ↦ tokens_of c ++ encode_tokens fuel latin rest
+    ]
+
+abbrev pub join : List (List ℕ) → List ℕ
+join [] = []
+join (token ∷ []) = token
+join (token ∷ next ∷ rest) = token ++ [ 32 ] ++ join (next ∷ rest)
+
+abbrev pub append_tokens : List ℕ → List (List ℕ) → List ℕ
+append_tokens [] tokens = join tokens
+append_tokens output tokens = join (output ∷ tokens)
+
+abbrev pub encode : Bool → List ℕ → List ℕ
+encode latin chars = join (encode_tokens (length chars) latin chars)
+
+abbrev pub is_space : ℕ → Bool
+is_space c =
+    (leb 9 c && leb c 13) || eqb c 32 || eqb c 160 || eqb c 5760 ||
+    (leb 8192 c && leb c 8202) || eqb c 8232 || eqb c 8233 ||
+    eqb c 8239 || eqb c 8287 || eqb c 12288 || eqb c 65279
+
+abbrev pub split_from : List ℕ → List ℕ → List (List ℕ)
+split_from [] [] = []
+split_from token [] = [ token ]
+split_from token (c ∷ rest) =
+    cond (is_space c)
+        (elim token [ [] ↦ split_from [] rest | _ ↦ token ∷ split_from [] rest ])
+        (split_from (token ++ utf8 c) rest)
+
+abbrev pub split : List ℕ → List (List ℕ)
+split = split_from []
+
+abbrev pub digit_in : List ℕ → ℕ → List (List ℕ) → Option ℕ
+digit_in _ _ [] = None
+digit_in token index (digit ∷ rest) =
+    cond (same digit token) (Some index) (digit_in token (index + 1) rest)
+
+abbrev pub parse_decimal : ℕ → List (List ℕ) → Option ℕ
+parse_decimal value [] = Some value
+parse_decimal value (token ∷ rest) =
+    elim (digit_in token 0 digits) [
+      Some digit ↦ parse_decimal (value * 10 + digit) rest
+      | None ↦ None
+    ]
+
+abbrev pub scalar_valid : ℕ → Bool
+scalar_valid c = leb c 1114111 && (ltb c 55296 || ltb 57343 c)
+
+abbrev pub decoded_letter : Bool → ℕ → List ℕ
+decoded_letter latin c =
+    elim (cond latin (code_in c laz_reverse) None) [
+      Some spelling ↦ spelling
+      | None ↦ utf8 c
+    ]
+
+abbrev pub decoded_characters : Bool → ℕ → List ℕ
+decoded_characters latin c = characters_of (decoded_letter latin c)
+
+abbrev pub prepend : List ℕ → Option (List ℕ) → Option (List ℕ)
+prepend bytes None = None
+prepend bytes (Some rest) = Some (bytes ++ rest)
+
+abbrev pub decode_tokens : ℕ → Bool → List (List ℕ) → Option (List ℕ)
+decode_tokens _ _ [] = Some []
+decode_tokens zero _ (_ ∷ _) = None
+decode_tokens (suc fuel) latin (token ∷ rest) =
+    cond (same token escape)
+      (cond (leb 7 (length rest))
+        (elim (parse_decimal 0 (take 7 rest)) [
+          Some scalar ↦ cond (scalar_valid scalar)
+                (prepend [ scalar ] (decode_tokens fuel latin (drop 7 rest))) None
+          | None ↦ None
+        ]) None)
+      (cond (same token word)
+        (prepend [ 32 ] (decode_tokens fuel latin rest))
+        (elim (scalar_in token direct) [
+          Some scalar ↦ prepend (decoded_characters latin scalar) (decode_tokens fuel latin rest)
+          | None ↦ None
+        ]))
+
+abbrev pub decode_chars : Bool → List ℕ → Option (List ℕ)
+decode_chars latin characters =
+    let tokens = split characters in decode_tokens (length tokens) latin tokens
+
+abbrev pub decode : Bool → List ℕ → Option (List ℕ)
+decode latin characters =
+    elim (decode_chars latin characters) [ Some chars ↦ Some (encode_all chars) | None ↦ None ]
+
+-- Laz Latin canonicalization: longest spellings use the single canonical
+-- reverse spelling. Other Unicode characters survive through escape tokens.
+abbrev pub canonical_laz : ℕ → List ℕ → List ℕ
+canonical_laz zero _ = []
+canonical_laz (suc _) [] = []
+canonical_laz (suc fuel) (c ∷ rest) =
+    elim (laz_first (c ∷ rest) laz) [
+      Some hit ↦ decoded_characters true hit.0 ++ canonical_laz fuel hit.1
+      | None ↦ elim (code_in c direct) [
+        Some _ ↦ decoded_characters true c ++ canonical_laz fuel rest
+        | None ↦ c ∷ canonical_laz fuel rest
+      ]
+    ]

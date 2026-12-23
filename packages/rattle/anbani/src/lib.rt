@@ -4,6 +4,7 @@ mod generated;
 pub(crate) mod alphabet;
 mod bicameral;
 pub mod convert;
+pub mod morse;
 pub mod numerals;
 pub mod script;
 

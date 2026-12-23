@@ -1,0 +1,48 @@
+-- Finite canonical-code checks used by the Morse round-trip proof.
+from RattleGenerated.Prelude use Bool, List, None, Some, [], eqb, false, length, not, refl, true, ℕ,
+    ◌&&◌, ◌||◌, ◌+◌, ◌∷◌, ◌≡◌
+use Rattle.anbani.specs.Morse as morse
+from Rattle.anbani.specs.MorseData use direct, digits, escape, word
+
+abbrev pub signal_bytes : List ℕ → Bool
+signal_bytes [] = true
+signal_bytes (b ∷ rest) = (eqb b 45 || eqb b 46 || eqb b 47) && signal_bytes rest
+
+abbrev pub signal : List ℕ → Bool
+signal token = not (eqb (length token) 0) && signal_bytes token
+
+abbrev pub unreserved : List ℕ → Bool
+unreserved token = not (morse.same token escape) && not (morse.same token word)
+
+abbrev pub inverted : ℕ → List ℕ → Bool
+inverted c token = elim (morse.scalar_in token direct) [
+    Some found ↦ eqb c found
+    | None ↦ false
+]
+
+abbrev pub direct_checks : List (ℕ × List ℕ) → Bool
+direct_checks [] = true
+direct_checks (entry ∷ rest) =
+    signal entry.1 && unreserved entry.1 && inverted entry.0 entry.1 && direct_checks rest
+
+-- Computation checks that each literal table entry has a distinct inverse,
+-- is neither reserved separator, and contains only non-whitespace signal bytes.
+pub canonical-direct : direct_checks direct ≡ true
+canonical-direct = refl
+
+abbrev pub decimal_digit : ℕ → List ℕ → Bool
+decimal_digit index token = elim (morse.digit_in token 0 digits) [
+    Some found ↦ eqb index found
+    | None ↦ false
+]
+
+abbrev pub digit_checks : ℕ → List (List ℕ) → Bool
+digit_checks _ [] = true
+digit_checks index (token ∷ rest) =
+    signal token && unreserved token && decimal_digit index token && digit_checks (index + 1) rest
+
+pub canonical-digits : digit_checks 0 digits ≡ true
+canonical-digits = refl
+
+pub canonical-separators : (signal escape && signal word && not (morse.same escape word)) ≡ true
+canonical-separators = refl

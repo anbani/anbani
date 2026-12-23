@@ -6,12 +6,15 @@
     "core.classify",
     "core.convert",
     "core.interpret",
-    "toolkit.numeric_value"
+    "toolkit.numeric_value",
+    "morse.encode",
+    "morse.decode"
   ],
   "proof_claims": [
     "Classification follows the canonical Unicode script classes for valid UTF-8 text.",
     "Numeric values are the checked sum of canonical Georgian letter values.",
-    "Positional conversion uses canonical first-occurrence indices, preserves unmatched scalars and follows the sentence, verse, abbreviation and apostrophe capitalization rules."
-  ],
-  "conversion_scope": "non-morse"
+    "Positional conversion uses canonical first-occurrence indices, preserves unmatched scalars and follows the sentence, verse, abbreviation and apostrophe capitalization rules.",
+    "Kartvelian Morse encoding and decoding follow the canonical code table, reserved token rules, Unicode escapes and Laz Latin longest-match profile.",
+    "Mkhedruli Morse round-trip preserves every valid UTF-8 string, including Unicode escape tokens."
+  ]
 }

@@ -1,0 +1,256 @@
+//! Proposed Kartvelian Morse with Unicode escapes and the Laz Latin profile.
+use crate::generated::morse::{DIGITS, DIRECT, ESCAPE, LAZ, LAZ_REVERSE, WORD};
+
+ghost { use Rattle.anbani.specs.Morse as morse };
+ghost { use Rattle.anbani.specs.MorseData as data };
+ghost { from Rattle.core.specs.Text.Utf8 use Encodes };
+
+/// Controls whether the text side uses Georgian or the Laz Latin profile.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Profile {
+    laz_latin: bool,
+}
+
+impl Profile {
+    pub const MKHEDRULI: Self = Self { laz_latin: false };
+    pub const LAZ_LATIN: Self = Self { laz_latin: true };
+
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "mkhedruli" => Some(Self::MKHEDRULI),
+            "laz_latin" => Some(Self::LAZ_LATIN),
+            _ => None,
+        }
+    }
+}
+
+/// The 1-based failing token position and reason.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MorseError {
+    pub token: usize,
+    pub reason: MorseErrorKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MorseErrorKind {
+    UnknownToken,
+    IncompleteEscape,
+    ExpectedDigit,
+    InvalidScalar,
+}
+
+#[total]
+fn append_token(output: &mut String, token: &str)
+    ensures { output.new ≡ morse.append_tokens output.old [ token.now ] }
+{
+    if !output.is_empty() {
+        output.push(' ');
+    }
+    output.push_str(token);
+}
+
+#[total]
+fn append_scalar(output: &mut String, character: char)
+    ensures { output.new ≡ morse.append_tokens output.old (morse.tokens_of character) }
+{
+    if character == ' ' {
+        append_token(output, WORD);
+        return;
+    }
+    for entry in &DIRECT {
+        if entry.0 == character {
+            append_token(output, entry.1);
+            return;
+        }
+    }
+    append_token(output, ESCAPE);
+    let mut number = character as u32;
+    let mut decimal = [0usize; 7];
+    let mut index = 7;
+    while index > 0 {
+        index -= 1;
+        decimal[index] = (number % 10) as usize;
+        number /= 10;
+    }
+    for digit in decimal {
+        append_token(output, DIGITS[digit]);
+    }
+}
+
+/// Encode arbitrary Unicode text with direct codes or seven decimal digit tokens.
+#[total]
+pub fn encode(text: &str, profile: Profile) -> String
+    ensures {
+        (characters : List ℕ) → Encodes characters text.now
+          → result ≡ morse.encode profile.laz_latin characters
+    }
+{
+    let mut output = String::new();
+    let mut rest = text;
+    while !rest.is_empty() {
+        let mut characters = rest.chars();
+        let first = match characters.next() {
+            Some(character) => character,
+            None => break,
+        };
+        let mut character = first;
+        let mut suffix = characters.as_str();
+        if profile.laz_latin {
+            for entry in &LAZ {
+                if let Some(after) = rest.strip_prefix(entry.0) {
+                    character = entry.1;
+                    suffix = after;
+                    break;
+                }
+            }
+        }
+        append_scalar(&mut output, character);
+        rest = suffix;
+    }
+    output
+}
+
+#[total]
+fn is_space(character: char) -> bool
+    ensures { result ≡ morse.is_space character }
+{
+    let code = character as u32;
+    (9 <= code && code <= 13) || code == 32 || code == 160 || code == 5760 ||
+    (8192 <= code && code <= 8202) || code == 8232 || code == 8233 ||
+    code == 8239 || code == 8287 || code == 12288 || code == 65279
+}
+
+#[total]
+fn tokens(text: &str) -> Vec<String>
+    ensures {
+        (characters : List ℕ) → Encodes characters text.now → result ≡ morse.split characters
+    }
+{
+    let mut result = Vec::new();
+    let mut current = String::new();
+    for character in text.chars() {
+        if is_space(character) {
+            if !current.is_empty() {
+                result.push(current);
+                current = String::new();
+            }
+        } else {
+            current.push(character);
+        }
+    }
+    if !current.is_empty() {
+        result.push(current);
+    }
+    result
+}
+
+#[total]
+fn digit(token: &str) -> Option<u32>
+    ensures { result ≡ morse.digit_in token.now 0 data.digits }
+    ensures bound { (d : ℕ) → result ≡ Some d → d < 10 }
+{
+    for index in 0..10 {
+        if DIGITS[index] == token {
+            return Some(index as u32);
+        }
+    }
+    None
+}
+
+#[total]
+fn letter(token: &str) -> Option<char>
+    ensures { result ≡ morse.scalar_in token.now data.direct }
+{
+    for entry in &DIRECT {
+        if entry.1 == token {
+            return Some(entry.0);
+        }
+    }
+    None
+}
+
+#[total]
+fn append_decoded_letter(output: &mut String, scalar: char, profile: Profile)
+    ensures { output.new ≡ output.old ++ morse.decoded_letter profile.laz_latin scalar }
+{
+    if profile.laz_latin {
+        for entry in &LAZ_REVERSE {
+            if entry.0 == scalar {
+                output.push_str(entry.1);
+                return;
+            }
+        }
+    }
+    output.push(scalar);
+}
+
+/// Decode Morse tokens, rejecting malformed codes and invalid Unicode scalars.
+#[total]
+pub fn decode(text: &str, profile: Profile) -> Result<String, MorseError>
+    ensures {
+        (characters : List ℕ) → Encodes characters text.now →
+        elim result [ Ok decoded ↦ Some decoded | Err _ ↦ None ] ≡ morse.decode profile.laz_latin characters
+    }
+{
+    let tokens = tokens(text);
+    let mut output = String::new();
+    let mut index = 0;
+    while index < tokens.len() {
+        let token = tokens[index].as_str();
+        if token == ESCAPE {
+            let start = index + 1;
+            if tokens.len() - index - 1 < 7 {
+                return Err(MorseError { token: start, reason: MorseErrorKind::IncompleteEscape });
+            }
+            let mut scalar = 0u32;
+            for _ in 0..7 {
+                index += 1;
+                match digit(tokens[index].as_str()) {
+                    Some(value) => scalar = scalar * 10 + value,
+                    None => return Err(MorseError { token: index + 1, reason: MorseErrorKind::ExpectedDigit }),
+                }
+            }
+            match char::from_u32(scalar) {
+                Some(character) => output.push(character),
+                None => return Err(MorseError { token: start, reason: MorseErrorKind::InvalidScalar }),
+            }
+        } else if token == WORD {
+            output.push(' ');
+        } else {
+            match letter(token) {
+                Some(character) => append_decoded_letter(&mut output, character, profile),
+                None => return Err(MorseError { token: index + 1, reason: MorseErrorKind::UnknownToken }),
+            }
+        }
+        index += 1;
+    }
+    Ok(output)
+}
+
+/// Mkhedruli-profile round-trip over every valid UTF-8 string, including escaped scalars.
+#[total]
+pub fn roundtrip(text: &str) -> bool
+    ensures { result ≡ true }
+{
+    let encoded = encode(text, Profile::MKHEDRULI);
+    match decode(encoded.as_str(), Profile::MKHEDRULI) {
+        Ok(decoded) => decoded.as_str() == text,
+        Err(_) => false,
+    }
+}
+
+#[test]
+fn shared_morse_examples() {
+    let georgian = Profile::MKHEDRULI;
+    let laz = Profile::LAZ_LATIN;
+    assert_eq!(encode("ანბანი აბგ", georgian).as_str(), ".- -. -... .- -. .. / .- -... --.");
+    assert_eq!(encode("ç̌p̌", laz).as_str(), encode("ჭპ", georgian).as_str());
+    assert_eq!(decode(".- -...", laz).unwrap().as_str(), "ab");
+    assert_eq!(decode(".-\u{feff}-...", georgian).unwrap().as_str(), "აბ");
+    assert!(decode(".-\u{85}-...", georgian).is_err());
+    assert!(decode("------- -----", georgian).is_err());
+    assert!(decode("------- ----- ----- ..... ----- ----- ----- -----", georgian).is_ok());
+    for input in ["", "  ა  ბ ", "ა\t\n\r\u{a0}ბ", "ა̈̄ ა̄̈ უ̂", "ᲐႠⴀaAɑ😀!ჼჽჾჿ", "\0\u{d7ff}\u{e000}\u{10ffff}"] {
+        assert!(roundtrip(input));
+    }
+}
