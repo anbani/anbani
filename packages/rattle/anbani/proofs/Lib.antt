@@ -914,10 +914,12 @@ morse-parse_escape-loop-offset-preserved known =
         ap morse.decimal_limit advance in
     let next_bound : known.scalar.result < morse.decimal_limit ((offset + 1) % address_space known.target) =
         omega (limit, digit_bound, known.loop-offset.invariant.0, known.scalar.is) in
-    let next : morse.parse_decimal known.scalar.result
-        (take (7 - ((offset + 1) % address_space known.target)) (drop (known.args.start + ((offset + 1) % address_space known.target)) tokens)) ≡
-        morse.parse_decimal (scalar * 10 + digit) (take left (drop (suc index) tokens)) =
-        grind (advance, known.index.is, known.scalar.is) in
+    let wrapped = (offset + 1) % address_space known.target in
+    let width : 7 - wrapped ≡ left = omega only advance in
+    let shifted : known.args.start + wrapped ≡ suc index = omega only (advance, known.index.is) in
+    let next = ap (λ n. morse.parse_decimal n (take (7 - wrapped) (drop (known.args.start + wrapped) tokens))) known.scalar.is ∙
+        ap (λ n. morse.parse_decimal (scalar * 10 + digit) (take n (drop (known.args.start + wrapped) tokens))) width ∙
+        ap (λ n. morse.parse_decimal (scalar * 10 + digit) (take left (drop n tokens))) shifted in
     (next_bound, next ∙ sym (before ∙ parsed) ∙ known.loop-offset.invariant.1)
 
 pub morse-parse_escape-returns : needs.morse-parse_escape-returns-goal
