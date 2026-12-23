@@ -1,2 +1,75 @@
-pub mod Support
+from RattleGenerated.Prelude use ThisTarget, bit_or
+from Prim.Native.Nat use ◌+◌, ◌<◌
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+use Rattle.anbani.crate.needs {𝓁} as needs
+use Rattle.anbani.specs as specs
+from Rattle.anbani.crate.proofs.Support use
+    mask-start, mask-step, mask-finish, sum-step, sum-finish, sum-overflow
+from Rattle.core.specs.Text.Utf8 use IsFirst
+from std.List use []
+from std.Path use subst, sym, ◌≡◌
+
+pub mod Support
+
+pub script-classify_mask-loop-c-init : needs.script-classify_mask-loop-c-init-goal
+script-classify_mask-loop-c-init known =
+    let bytes = known.args.text.now in
+    subst (λ remaining. specs.MaskAccumulator bytes remaining 0)
+        (sym known.chars.ensures.same) (mask-start bytes)
+
+pub script-classify_mask-loop-c-preserved : needs.script-classify_mask-loop-c-preserved-goal
+script-classify_mask-loop-c-preserved known =
+    let bytes = known.args.text.now in
+    let before = known.loop-c.c-iterator in
+    let after = known.borrow-next.new in
+    let c = known.in-Some.field-0 in
+    let mask = known.loop-c.mask in
+    let first : IsFirst before c after = grind in
+    let same : bit_or mask (specs.mask_of c) ≡ known.mask.result = grind in
+    subst (specs.MaskAccumulator bytes after) same
+        (mask-step bytes before mask c after known.loop-c.invariant first)
+
+pub script-classify_mask-returns : needs.script-classify_mask-returns-goal
+script-classify_mask-returns known characters encoded =
+    let bytes = known.args.text.now in
+    let mask = known.loop-c.mask in
+    let empty : known.loop-c.c-iterator ≡ [] = grind in
+    let finished = subst (λ remaining. specs.MaskAccumulator bytes remaining mask)
+        empty known.loop-c.invariant in
+    mask-finish bytes mask finished characters encoded
+
+pub numerals-numeric_value-loop-c-preserved : needs.numerals-numeric_value-loop-c-preserved-goal
+numerals-numeric_value-loop-c-preserved known =
+    let bytes = known.args.text.now in
+    let before = known.loop-c.c-iterator in
+    let after = known.borrow-next.new in
+    let c = known.in-Some.field-0 in
+    let total = known.loop-c.total in
+    let first : IsFirst before c after = grind in
+    let same : total + specs.numeral_of c ≡ known.total.result = grind in
+    subst (specs.SumAccumulator bytes after) same
+        (sum-step bytes before total c after known.loop-c.invariant first)
+
+pub numerals-numeric_value-returns-then-value-total : needs.numerals-numeric_value-returns-then-value-total-goal
+numerals-numeric_value-returns-then-value-total known characters encoded =
+    let bytes = known.args.text.now in
+    let before = known.loop-c.c-iterator in
+    let after = known.borrow-next.new in
+    let c = known.in-Some.field-0 in
+    let total = known.loop-c.total in
+    let first : IsFirst before c after = grind in
+    let exceeded : 18446744073709551615 < total + specs.numeral_of c = omega in
+    let over = sum-overflow bytes before total c 18446744073709551615 after
+        known.loop-c.invariant first exceeded characters encoded in
+    grind over
+
+pub numerals-numeric_value-returns : needs.numerals-numeric_value-returns-goal
+numerals-numeric_value-returns known characters encoded =
+    let bytes = known.args.text.now in
+    let total = known.loop-c.total in
+    let empty : known.loop-c.c-iterator ≡ [] = grind in
+    let finished = subst (λ remaining. specs.SumAccumulator bytes remaining total)
+        empty known.loop-c.invariant in
+    let same = sum-finish bytes total finished characters encoded in
+    grind same

@@ -1,36 +1,13 @@
 -- Algebraic facts shared by the classification and numeral accumulator proofs.
 from RattleGenerated.Prelude use
-    Bool, List, [], bit_or, leb, refl, ℕ, ◌&&◌, ◌||◌, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌
-from Rattle.anbani.specs use in_ranges, mask_chars, mask_of, numeral_of, sum_chars, MaskAccumulator, SumAccumulator
+    List, [], bit_or, ℕ, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌
+from Rattle.anbani.specs use mask_chars, mask_of, numeral_of, sum_chars, MaskAccumulator, SumAccumulator
 from native.Bits use bit_or_assoc, bit_or-zero, zero-bit_or
-from std.Path use ap, sym, ◌∙◌
-from std.Bool use or_assoc
+from std.Path use ap, refl, sym, ◌∙◌
 from native.Nat use add_assoc, add-zero, zero-add
 from Rattle.core.specs.Text.Utf8 use Encodes, IsFirst
 from Rattle.core.specs.Lemmas.Text.Utf8 use took_first, encode_length
 from native.List use lengths
-
-pub mask-append : (front back : List ℕ) →
-    mask_chars (front ++ back) ≡ bit_or (mask_chars front) (mask_chars back)
-mask-append [] back = sym (zero-bit_or (mask_chars back))
-mask-append (c ∷ front) back =
-    ap (λ m. bit_or (mask_of c) m) (mask-append front back) ∙
-    sym (bit_or_assoc (mask_of c) (mask_chars front) (mask_chars back))
-
-pub sum-append : (front back : List ℕ) →
-    sum_chars (front ++ back) ≡ sum_chars front + sum_chars back
-sum-append [] back = sym (zero-add (sum_chars back))
-sum-append (c ∷ front) back =
-    ap (λ total. numeral_of c + total) (sum-append front back) ∙
-    sym (add_assoc (numeral_of c) (sum_chars front) (sum_chars back))
-
-pub ranges-append : (code : ℕ) (front back : List (ℕ × ℕ)) →
-    in_ranges code (front ++ back) ≡ (in_ranges code front || in_ranges code back)
-ranges-append _ [] _ = refl
-ranges-append code (bounds ∷ front) back =
-    let hit = leb bounds.0 code && leb code bounds.1 in
-    ap (λ found. hit || found) (ranges-append code front back) ∙
-    sym (or_assoc hit (in_ranges code front) (in_ranges code back))
 
 -- Relate the iterator's byte-level contract to the original scalar sequence.
 pub encoded-first : (characters bytes : List ℕ) (c : ℕ) (rest : List ℕ) →
