@@ -1190,7 +1190,7 @@ statistics-count_normalized-loop-c-preserved known =
         statistics.count_from entries (c ∷ characters_of after) =
         elim known.if-is_counted.branch [ inl counted ↦ grind | inr skipped ↦ grind ] in
     let accumulated : statistics.sum known.if-is_counted.entries ≤ known.length.result =
-        elim known.if-is_counted.branch [ inl counted ↦ grind (sum-add c entries) | inr skipped ↦ omega (known.loop-c.invariant.2, known.length.is) ] in
+        elim known.if-is_counted.branch [ inl counted ↦ grind (sum-add c entries) | inr skipped ↦ grind (known.loop-c.invariant.2, known.length.is) ] in
     let size = ap length scalars in
     (utf8_after c after first valid,
      omega (size, known.length.is, known.loop-c.invariant.1), accumulated,
