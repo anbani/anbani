@@ -8,17 +8,22 @@ use Rattle.anbani.specs.Alphabet as alphabet
 use Rattle.anbani.specs.Bicameral as bicameral
 use Rattle.anbani.specs.Convert as conversion
 use Rattle.anbani.specs.Morse as morse
+use Rattle.anbani.specs.Contractions as contractions
+use Rattle.anbani.specs.Preprocessing as preprocessing
+use Rattle.anbani.specs.Statistics as statistics
+from Rattle.anbani.crate.proofs.SharedSupport use last-model, lower-scalar, normalized-scalars, sum-add,
+    sum-member, square-cap, pairs-cap
 from Rattle.anbani.specs.MorseData use digits, direct, laz, laz_reverse, escape, word
 from Rattle.anbani.crate.contracts {𝓁} use generated-morse-DIGITS-value, generated-morse-DIRECT-value,
     generated-morse-LAZ-value, generated-morse-LAZ_REVERSE-value
 from Rattle.core.specs.Text.Characters use characters_of, first_character
-from Rattle.core.specs.Lemmas.Text.Characters use characters_back, has_its_characters
-from Rattle.core.specs.Text.Utf8 use IsUtf8, IsScalar, AreScalars
+from Rattle.core.specs.Lemmas.Text.Characters use characters_back, has_its_characters, length-encode_all
+from Rattle.core.specs.Text.Utf8 use IsUtf8, IsScalar, AreScalars, IsLast, encode_all
 from Rattle.core.specs.Lemmas.Text.Utf8 use utf8_after, encode_length
 from Rattle.core.specs.Lemmas.Text.Str use test_out
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_at
 from RattleLanguage.Target use address_space
-from native.Nat use mod-eq_of_lt
+from native.Nat use mod-eq_of_lt, mul-le-mul_left
 from std.List use append-nil, append_assoc, ◌++◌, ◌∷◌
 from Rattle.anbani.specs.AlphabetData use tables, keys
 from Rattle.anbani.specs.Abbreviations use abbreviations
@@ -26,7 +31,7 @@ from Rattle.anbani.crate.contracts {𝓁} use generated-alphabet-TABLES-value, g
 from Rattle.core.contracts {𝓁} use str-RefStr-Value as Text
 from Rattle.core.specs.Text.Utf8 use encode, byte_at
 from native.List use take, get_or, get_elem?, get_elem?-eq-get_or, get_or-map, get_or-map_of_lt,
-    get_or-eq_default, length, length-map, drop, drop-take, map-drop, lengths, elements, length-append, drop_left, drop-drop, length-drop
+    get_or-eq_default, length, length-map, drop, drop-take, map-drop, lengths, elements, length-append, drop_left, drop-drop, length-drop, take-suc, take-length, drop-length, set-eq-take-append-cons-drop
 from std.List use List, map, []
 from std.Option use none, some
 from std.Logic use inl, inr
@@ -37,12 +42,14 @@ from Rattle.anbani.crate.proofs.AlphabetSupport use bytes-finish, bytes-step, co
 from Rattle.anbani.crate.proofs.MorseSupport use round-trip, append-fold, first-read, limit-monotone, parse-window, prepend-empty, prepend-append,
     decode-success, decode-error, decode-advance, scalar-test
 from Rattle.core.specs.Lemmas.Text.Pattern use text_eq-eq
+from Rattle.core.specs.Traits.Cmp use text_eq
 from Rattle.core.specs.Text.Utf8 use IsFirst
 from std.Path use subst, sym, ◌≡◌
 
 pub mod Support
 pub mod AlphabetSupport
 pub mod MorseSupport
+pub mod SharedSupport
 
 pub script-classify_mask-loop-c-init : needs.script-classify_mask-loop-c-init-goal
 script-classify_mask-loop-c-init known =
@@ -1080,3 +1087,407 @@ morse-decode-returns known chars encoded =
         grind (empty, append-nil output) in
     let initial = sym current ∙ known.loop-_step.invariant.2 in
     grind (initial, known.tokens-tokens.ensures.value chars encoded)
+
+pub statistics-add_count-overflow_add-deref_mut : needs.statistics-add_count-overflow_add-deref_mut-goal
+statistics-add_count-overflow_add-deref_mut known =
+    let old = known.args.entries.old in
+    let index = known.loop-index.index in
+    let entry = known.element-value-2.value in
+    let picked : get_elem? old index ≡ some entry = grind in
+    omega (sum-member old index entry picked, known.requires)
+
+pub statistics-add_count-returns-then-existing-c : needs.statistics-add_count-returns-then-existing-c-goal
+statistics-add_count-returns-then-existing-c known =
+    let old = known.args.entries.old in
+    let index = known.loop-index.index in
+    let c = known.args.c in
+    let entry = known.element-value-2.value in
+    let picked : get_elem? old index ≡ some entry = grind in
+    let tail = drop (suc index) old in
+    let same : entry.0 ≡ c = grind in
+    let suffix = drop_at old index picked in
+    let hit : statistics.add_count c (entry ∷ tail) ≡ (entry.0, entry.1 + 1) ∷ tail = grind only same in
+    let changed = ap (statistics.add_count c) suffix ∙ hit in
+    let set_model = set-eq-take-append-cons-drop old index (entry.0, entry.1 + 1) (grind) in
+    let actual : known.args.entries.new ≡ take index old ++ (entry.0, entry.1 + 1) ∷ tail = grind set_model in
+    actual ∙ ap (λ xs. take index old ++ xs) (sym changed) ∙ known.loop-index.invariant
+
+pub statistics-add_count-returns-then-existing-c-2 : needs.statistics-add_count-returns-then-existing-c-2-goal
+statistics-add_count-returns-then-existing-c-2 known =
+    let old = known.args.entries.old in
+    let index = known.loop-index.index in
+    let c = known.args.c in
+    let entry = known.element-value.value in
+    let picked : get_elem? old index ≡ some entry = grind in
+    let tail = drop (suc index) old in
+    let suffix = drop_at old index picked in
+    let hit : statistics.add_count c (entry ∷ tail) ≡ (c, 1) ∷ (entry ∷ tail) = grind only (known.if-existing-c.is, known.if-existing-c-2.is) in
+    let changed = ap (statistics.add_count c) suffix ∙ hit ∙ ap (λ xs. (c, 1) ∷ xs) (sym suffix) in
+    known.insert.ensures.value ∙ ap (λ xs. take index old ++ xs) (sym changed) ∙ known.loop-index.invariant
+
+pub statistics-add_count-loop-index-preserved : needs.statistics-add_count-loop-index-preserved-goal
+statistics-add_count-loop-index-preserved known =
+    let old = known.args.entries.old in
+    let index = known.loop-index.index in
+    let c = known.args.c in
+    let entry = known.element-value.value in
+    let picked : get_elem? old index ≡ some entry = grind in
+    let below : index < length old = grind in
+    let tail = drop (suc index) old in
+    let suffix = drop_at old index picked in
+    let hit : statistics.add_count c (entry ∷ tail) ≡ entry ∷ statistics.add_count c tail =
+        grind only (known.if-existing-c.is, known.if-existing-c-2.is) in
+    let changed = ap (statistics.add_count c) suffix ∙ hit in
+    let prefix : take (suc index) old ≡ take index old ++ [ entry ] =
+        grind (take-suc old index (0, 0) below, get_elem?-eq-get_or old (0, 0) {n = index} below, picked) in
+    let wrap : (index + 1) % address_space known.target ≡ index + 1 =
+        mod-eq_of_lt (omega only (known.loop-index-test.is, known.len.range)) in
+    let advance : index + 1 ≡ suc index = omega in
+    let new = statistics.add_count c tail in
+    ap (λ n. take n old ++ statistics.add_count c (drop n old)) (wrap ∙ advance) ∙
+        ap (λ xs. xs ++ new) prefix ∙ append_assoc (take index old) [ entry ] new ∙
+        ap (λ xs. take index old ++ xs) (sym changed) ∙ known.loop-index.invariant
+
+pub statistics-add_count-returns : needs.statistics-add_count-returns-goal
+statistics-add_count-returns known =
+    let old = known.args.entries.old in
+    let index : known.loop-index.index ≡ length old = omega in
+    grind (index, take-length old, drop-length old, known.loop-index.invariant)
+
+pub statistics-count_normalized-overflow_add-length : needs.statistics-count_normalized-overflow_add-length-goal
+statistics-count_normalized-overflow_add-length known =
+    let bytes = known.args.upper.now in
+    let chars = characters_of bytes in
+    let model = has_its_characters bytes known.chars.ensures.is_utf8 in
+    let size = ap length model.1 in
+    let limit = length-encode_all chars in
+    let fits : 2 * length bytes < address_space known.target = grind in
+    omega (size, limit, fits, known.loop-c.invariant.1, known.wide_words.address_space)
+
+pub statistics-count_normalized-add_count-requires : needs.statistics-count_normalized-add_count-requires-goal
+statistics-count_normalized-add_count-requires known =
+    let bytes = known.args.upper.now in
+    let chars = characters_of bytes in
+    let model = has_its_characters bytes known.chars.ensures.is_utf8 in
+    let size = ap length model.1 in
+    let limit = length-encode_all chars in
+    let fits : 2 * length bytes < address_space known.target = grind in
+    omega (size, limit, fits, known.loop-c.invariant.1, known.loop-c.invariant.2, known.wide_words.address_space)
+
+pub statistics-count_normalized-loop-c-preserved : needs.statistics-count_normalized-loop-c-preserved-goal
+statistics-count_normalized-loop-c-preserved known =
+    let before = known.loop-c.c-iterator in
+    let after = known.borrow-next.new in
+    let c = known.in-Some.field-0 in
+    let entries = known.loop-c.entries in
+    let valid = known.loop-c.invariant.0 in
+    let first : IsFirst before c after = grind in
+    let (later, encoded_later, same) = encoded-first (characters_of before) before c after
+        (has_its_characters before valid) first in
+    let remaining = ap characters_of encoded_later.1 ∙ characters_back later encoded_later.0 in
+    let scalars = same ∙ ap (λ xs. c ∷ xs) (sym remaining) in
+    let counted : statistics.count_from known.if-is_counted.entries (characters_of after) ≡
+        statistics.count_from entries (c ∷ characters_of after) =
+        elim known.if-is_counted.branch [ inl yes ↦ grind | inr no ↦ grind ] in
+    let accumulated : statistics.sum known.if-is_counted.entries ≤ known.length.result =
+        elim known.if-is_counted.branch [ inl yes ↦ grind (sum-add c entries) | inr no ↦ omega (known.loop-c.invariant.2, known.length.is) ] in
+    let size = ap length scalars in
+    (utf8_after c after first valid,
+     omega (size, known.length.is, known.loop-c.invariant.1), accumulated,
+     counted ∙ ap (statistics.count_from entries) (sym scalars) ∙ known.loop-c.invariant.3)
+
+pub statistics-count_normalized-returns : needs.statistics-count_normalized-returns-goal
+statistics-count_normalized-returns known chars encoded =
+    let empty : known.loop-c.c-iterator ≡ [] = grind in
+    let model = ap characters_of encoded.1 ∙ characters_back chars encoded.0 in
+    grind (empty, model, known.loop-c.invariant.1, known.loop-c.invariant.3)
+
+pub statistics-count_normalized-returns-clause-bound : needs.statistics-count_normalized-returns-clause-bound-goal
+statistics-count_normalized-returns-clause-bound known = known.loop-c.invariant.2
+
+pub statistics-friedman_ratio-overflow_add-total : needs.statistics-friedman_ratio-overflow_add-total-goal
+statistics-friedman_ratio-overflow_add-total known =
+    let before = known.loop-pair.pair-iterator in
+    let after = known.borrow-next.new in
+    let row = known.in-Some.field-0.now in
+    let count = known.count.result in
+    let shape : before ≡ row ∷ after = grind in
+    let expanded = ap statistics.sum shape ∙ ap (λ n. n + statistics.sum after) (sym known.count.is) in
+    omega (expanded, known.loop-pair.invariant.0, known.requires)
+
+pub statistics-friedman_ratio-overflow_add-numerator : needs.statistics-friedman_ratio-overflow_add-numerator-goal
+statistics-friedman_ratio-overflow_add-numerator known =
+    let before = known.loop-pair.pair-iterator in
+    let after = known.borrow-next.new in
+    let row = known.in-Some.field-0.now in
+    let shape : before ≡ row ∷ after = grind in
+    let expanded = ap statistics.pairs shape ∙ ap (λ n. n * (n - 1) + statistics.pairs after) (sym known.count.is) in
+    let bound = pairs-cap known.args.counts.now known.requires in
+    omega (expanded, known.loop-pair.invariant.1, bound)
+
+pub statistics-friedman_ratio-loop-pair-preserved : needs.statistics-friedman_ratio-loop-pair-preserved-goal
+statistics-friedman_ratio-loop-pair-preserved known =
+    let before = known.loop-pair.pair-iterator in
+    let after = known.borrow-next.new in
+    let row = known.in-Some.field-0.now in
+    let count = known.count.result in
+    let shape : before ≡ row ∷ after = grind in
+    let existing_sum = ap statistics.sum shape ∙ ap (λ n. n + statistics.sum after) (sym known.count.is) in
+    let existing_pairs = ap statistics.pairs shape ∙ ap (λ n. n * (n - 1) + statistics.pairs after) (sym known.count.is) in
+    let numerator : known.if-count-gt0.numerator ≡ known.loop-pair.numerator + count * (count - 1) =
+        elim known.if-count-gt0.branch [ inl yes ↦ grind | inr zero_count ↦ grind ] in
+    (omega (existing_sum, known.total.is, known.loop-pair.invariant.0),
+     omega (existing_pairs, numerator, known.loop-pair.invariant.1))
+
+pub statistics-friedman_ratio-overflow_mul-result : needs.statistics-friedman_ratio-overflow_mul-result-goal
+statistics-friedman_ratio-overflow_mul-result known =
+    let total = known.loop-pair.total in
+    let fits : total ≤ 18446744073709551615 = omega (known.loop-pair.invariant.0, known.requires) in
+    let lesser : total - 1 ≤ total = omega in
+    omega (mul-le-mul_left total lesser, square-cap total fits)
+
+pub statistics-friedman_ratio-returns : needs.statistics-friedman_ratio-returns-goal
+statistics-friedman_ratio-returns known =
+    let empty : known.loop-pair.pair-iterator ≡ [] = grind in
+    elim known.if-total-lt2.branch [ inl small ↦ grind empty | inr many ↦ grind empty ]
+
+abbrev string-row : Text × Text → List ℕ × List ℕ
+string-row row = (row.0.now, row.1.now)
+
+pub nlp-contractions-lookup-returns-then-eq : needs.nlp-contractions-lookup-returns-then-eq-goal
+nlp-contractions-lookup-returns-then-eq known =
+    let raw = known.args.keys.now in
+    let model = map string-row raw in
+    let word = known.args.word.now in
+    let i = known.loop-index.index in
+    let row = known.element-keys.value in
+    let suffix = mapped-suffix raw model string-row refl i row known.element-keys.is in
+    let yes : text_eq row.0.now word ≡ true = grind in
+    let hit : contractions.lookup word (string-row row ∷ drop (suc i) model) ≡ row.1.now = grind only yes in
+    sym (ap (contractions.lookup word) suffix ∙ hit) ∙ known.loop-index.invariant
+
+pub nlp-contractions-lookup-loop-index-preserved : needs.nlp-contractions-lookup-loop-index-preserved-goal
+nlp-contractions-lookup-loop-index-preserved known =
+    let raw = known.args.keys.now in
+    let model = map string-row raw in
+    let word = known.args.word.now in
+    let i = known.loop-index.index in
+    let row = known.element-keys.value in
+    let suffix = mapped-suffix raw model string-row refl i row known.element-keys.is in
+    let no : text_eq row.0.now word ≡ false = grind in
+    let miss : contractions.lookup word (string-row row ∷ drop (suc i) model) ≡ contractions.lookup word (drop (suc i) model) = grind only no in
+    let wrap : (i + 1) % address_space known.target ≡ i + 1 = mod-eq_of_lt (omega only (known.loop-index-test.is, known.len.range)) in
+    let advance : i + 1 ≡ suc i = omega in
+    ap (λ n. contractions.lookup word (drop n model)) (wrap ∙ advance) ∙
+        sym (ap (contractions.lookup word) suffix ∙ miss) ∙ known.loop-index.invariant
+
+pub nlp-contractions-lookup-returns : needs.nlp-contractions-lookup-returns-goal
+nlp-contractions-lookup-returns known =
+    let raw = known.args.keys.now in
+    let model = map string-row raw in
+    let empty : drop known.loop-index.index model ≡ [] = grind (length-map string-row raw, length-drop known.loop-index.index model) in
+    grind empty
+
+pub nlp-contractions-last_scalar-returns : needs.nlp-contractions-last_scalar-returns-goal
+nlp-contractions-last_scalar-returns known =
+    let bytes = known.args.text.now in
+    let rest = known.borrow-next_back.new in
+    elim known.next_back.result as (λ seen. known.next_back.result ≡ seen → known.unwrap_or.result ≡ contractions.last_scalar bytes) [
+      | some c ↦ λ found.
+        let last : IsLast bytes c rest = grind found in
+        let result = last-model bytes rest c known.chars.ensures.is_utf8 last in
+        grind (found, result)
+      | none ↦ λ found.
+        let empty : bytes ≡ [] = grind found in
+        grind (found, empty)
+    ] refl
+
+pub nlp-contractions-match_in-returns-then-not-is_mkhedruli : needs.nlp-contractions-match_in-returns-then-not-is_mkhedruli-goal
+nlp-contractions-match_in-returns-then-not-is_mkhedruli known =
+    let raw = known.args.keys.now in
+    let model = map string-row raw in
+    let text = known.args.text.now in
+    let i = known.loop-index.index in
+    let row = known.element-keys.value in
+    let tail = known.in-Some.field-0.now in
+    let width = length row.0.now in
+    let suffix = mapped-suffix raw model string-row refl i row known.element-keys.is in
+    let nonempty : 0 < width = grind in
+    let matched : take width text ≡ row.0.now = grind in
+    let cut : tail ≡ drop width text = grind in
+    let yes = (text_eq-eq (take width text) row.0.now).1 matched in
+    let boundary : contractions.mkhedruli (contractions.first_scalar (drop width text)) ≡ false = grind (cut, known.first_scalar.ensures.value, known.is_mkhedruli.ensures.value) in
+    let last = known.last_scalar.result in
+    let hit : contractions.match_in text (string-row row ∷ drop (suc i) model) ≡ some (row.1.now, tail, last) =
+        grind only (nonempty, yes, cut, boundary, known.last_scalar.ensures.value) in
+    sym (ap (contractions.match_in text) suffix ∙ hit) ∙ known.loop-index.invariant
+
+pub nlp-contractions-match_in-loop-index-preserved : needs.nlp-contractions-match_in-loop-index-preserved-goal
+nlp-contractions-match_in-loop-index-preserved known =
+    let raw = known.args.keys.now in
+    let model = map string-row raw in
+    let text = known.args.text.now in
+    let i = known.loop-index.index in
+    let row = known.element-keys.value in
+    let width = length row.0.now in
+    let suffix = mapped-suffix raw model string-row refl i row known.element-keys.is in
+    let miss : contractions.match_in text (string-row row ∷ drop (suc i) model) ≡ contractions.match_in text (drop (suc i) model) =
+        elim known.if-not-is_empty.branch [
+          | inr empty ↦ let nil : width ≡ 0 = grind in grind only nil
+          | inl nonempty ↦
+            elim nonempty.after-match-strip_prefix.branch [
+              | inr no_prefix ↦
+                let differs : ¬ (take width text ≡ row.0.now) = grind in
+                let no : text_eq (take width text) row.0.now ≡ false = grind only (differs, text_eq-eq (take width text) row.0.now) in
+                grind only no
+              | inl blocked ↦
+                let cut : blocked.in-Some.field-0.now ≡ drop width text = grind in
+                let boundary : contractions.mkhedruli (contractions.first_scalar (drop width text)) ≡ true =
+                    grind (cut, blocked.first_scalar.ensures.value, blocked.is_mkhedruli.ensures.value) in
+                grind only boundary
+            ]
+        ] in
+    let wrap : (i + 1) % address_space known.target ≡ i + 1 = mod-eq_of_lt (omega only (known.loop-index-test.is, known.len.range)) in
+    let advance : i + 1 ≡ suc i = omega in
+    ap (λ n. contractions.match_in text (drop n model)) (wrap ∙ advance) ∙
+        sym (ap (contractions.match_in text) suffix ∙ miss) ∙ known.loop-index.invariant
+
+pub nlp-contractions-match_in-returns : needs.nlp-contractions-match_in-returns-goal
+nlp-contractions-match_in-returns known =
+    let raw = known.args.keys.now in
+    let model = map string-row raw in
+    let empty : drop known.loop-index.index model ≡ [] = grind (length-map string-row raw, length-drop known.loop-index.index model) in
+    grind empty
+
+pub nlp-contractions-replace_all-returns : needs.nlp-contractions-replace_all-returns-goal
+nlp-contractions-replace_all-returns known =
+    let original = known.args.text.now in
+    let step = known.loop-_step._step in
+    let previous = known.loop-_step.previous in
+    let rest = known.loop-_step.rest.now in
+    let model = map string-row known.args.keys.now in
+    let done : contractions.replace_from (length original - step) previous rest model ≡ [] =
+        elim known.after-loop-_step.branch [
+          | inl empty ↦ grind
+          | inr (inl empty) ↦ grind
+          | inr (inr exhausted) ↦ let zeroed : length original - step ≡ 0 = omega in grind zeroed
+        ] in
+    grind (done, known.loop-_step.invariant.1, append-nil known.loop-_step.output)
+
+pub nlp-preprocessing-lower-returns : needs.nlp-preprocessing-lower-returns-goal
+nlp-preprocessing-lower-returns known =
+    let c = known.args.c in
+    let code = known.after-if-n.code in
+    let expected : code ≡ preprocessing.lower c =
+        elim known.after-if-n.branch [ inl mtavruli ↦ grind | inr rest ↦ elim rest.after-if-n-else-n.branch [ inl asomtavruli ↦ grind | inr unchanged ↦ grind ] ] in
+    let scalar : IsScalar c = grind in
+    let valid = subst IsScalar (sym expected) (lower-scalar c scalar) in
+    let found = (known.from_u32.ensures.value code).1 (refl, valid) in
+    grind (found, expected)
+
+pub nlp-preprocessing-normalise-loop-character-preserved : needs.nlp-preprocessing-normalise-loop-character-preserved-goal
+nlp-preprocessing-normalise-loop-character-preserved known =
+    let before = known.loop-character.character-iterator in
+    let after = known.borrow-next.new in
+    let c = known.in-Some.field-0 in
+    let mode = known.args.mode in
+    let collapse = known.args.collapse in
+    let space = known.loop-character.in_space in
+    let output = known.loop-character.output in
+    let normalized = preprocessing.normalized_char mode c in
+    let valid = known.loop-character.invariant.0 in
+    let first : IsFirst before c after = grind in
+    let (later, encoded_later, same) = encoded-first (characters_of before) before c after
+        (has_its_characters before valid) first in
+    let remaining = ap characters_of encoded_later.1 ∙ characters_back later encoded_later.0 in
+    let scalars = same ∙ ap (λ xs. c ∷ xs) (sym remaining) in
+    let now_space : known.now_space.result ≡ eqb normalized 32 = grind in
+    let tail = encode_all (preprocessing.normalise_from mode collapse known.now_space.result (characters_of after)) in
+    let next : known.after-if-not-collapse.output ++ tail ≡
+        output ++ encode_all (preprocessing.normalise_from mode collapse space (c ∷ characters_of after)) =
+        elim known.after-if-not-collapse.branch [
+          | inl written ↦
+            let kept : (collapse && space && eqb normalized 32) ≡ false =
+                elim written.after-if-not-collapse-2.branch [
+                  | inr uncollapsed ↦ grind now_space
+                  | inl earlier ↦ elim earlier.after-if-not-collapse-3.branch [ inl uncollapsed ↦ grind | inr following_word ↦ grind ]
+                ] in
+            grind (kept, now_space, append_assoc output (encode normalized) tail)
+          | inr omitted ↦ grind now_space
+        ] in
+    (utf8_after c after first valid,
+     next ∙ ap (λ cs. output ++ encode_all (preprocessing.normalise_from mode collapse space cs)) (sym scalars) ∙ known.loop-character.invariant.1)
+
+pub nlp-preprocessing-normalise-returns : needs.nlp-preprocessing-normalise-returns-goal
+nlp-preprocessing-normalise-returns known chars encoded =
+    let mode = known.args.mode in
+    let collapse = known.args.collapse in
+    let model = ap characters_of encoded.1 ∙ characters_back chars encoded.0 in
+    let empty : known.loop-character.character-iterator ≡ [] = grind in
+    let exact : known.loop-character.output ≡ encode_all (preprocessing.normalise mode collapse chars) =
+        grind (model, empty, known.loop-character.invariant.1, append-nil known.loop-character.output) in
+    (normalized-scalars mode collapse false chars encoded.0, exact)
+
+pub nlp-preprocessing-split_nonempty-loop-character-preserved : needs.nlp-preprocessing-split_nonempty-loop-character-preserved-goal
+nlp-preprocessing-split_nonempty-loop-character-preserved known =
+    let before = known.loop-character.character-iterator in
+    let after = known.borrow-next.new in
+    let c = known.in-Some.field-0 in
+    let delimiter = known.args.delimiter in
+    let output = known.loop-character.result in
+    let current = known.loop-character.current in
+    let valid = known.loop-character.invariant.0 in
+    let first : IsFirst before c after = grind in
+    let (later, encoded_later, same) = encoded-first (characters_of before) before c after
+        (has_its_characters before valid) first in
+    let remaining = ap characters_of encoded_later.1 ∙ characters_back later encoded_later.0 in
+    let chars : characters_of before ≡ c ∷ characters_of after = same ∙ ap (λ xs. c ∷ xs) (sym remaining) in
+    let next : known.if-character-delimiter.result ++ preprocessing.split_from delimiter known.if-character-delimiter.current (characters_of after) ≡
+        output ++ preprocessing.split_from delimiter current (c ∷ characters_of after) =
+        elim known.if-character-delimiter.branch [
+          | inl separator ↦
+            elim separator.if-not-is_empty.branch [
+              | inl complete ↦ grind (append_assoc output [ current ] (preprocessing.split_from delimiter [] (characters_of after)))
+              | inr empty ↦ grind
+            ]
+          | inr content ↦ grind
+        ] in
+    (utf8_after c after first valid,
+        next ∙ ap (λ xs. output ++ preprocessing.split_from delimiter current xs) (sym chars) ∙ known.loop-character.invariant.1)
+
+pub nlp-preprocessing-split_nonempty-returns : needs.nlp-preprocessing-split_nonempty-returns-goal
+nlp-preprocessing-split_nonempty-returns known chars encoded =
+    let model = ap characters_of encoded.1 ∙ characters_back chars encoded.0 in
+    let empty : known.loop-character.character-iterator ≡ [] = grind in
+    let final = known.loop-character.invariant.1 in
+    elim known.if-not-is_empty-2.branch [
+      | inl complete ↦ grind (model, empty, final)
+      | inr empty_current ↦ grind (model, empty, final, append-nil known.loop-character.result)
+    ]
+
+pub nlp-preprocessing-nested-loop-part-init : needs.nlp-preprocessing-nested-loop-part-init-goal
+nlp-preprocessing-nested-loop-part-init known chars encoded = grind (known.split_nonempty.ensures.value chars encoded)
+
+pub nlp-preprocessing-nested-loop-part-preserved : needs.nlp-preprocessing-nested-loop-part-preserved-goal
+nlp-preprocessing-nested-loop-part-preserved known chars encoded =
+    let before = known.loop-part.part-iterator in
+    let after = known.borrow-next.new in
+    let part = known.in-Some.field-0 in
+    let output = known.loop-part.result in
+    let valid = test_out part known.as_str.ensures.is_utf8 in
+    let model = has_its_characters part valid in
+    let words = known.split_nonempty-2.result in
+    let exact = known.split_nonempty-2.ensures.value (characters_of part) (grind model) in
+    let shape : before ≡ part ∷ after = grind in
+    ap (λ made. made ++ preprocessing.nested after) known.push.ensures.value ∙
+        append_assoc output [ words ] (preprocessing.nested after) ∙
+        ap (λ xs. output ++ xs ∷ preprocessing.nested after) exact ∙
+        ap (λ xs. output ++ preprocessing.nested xs) (sym shape) ∙ known.loop-part.invariant chars encoded
+
+pub nlp-preprocessing-nested-returns : needs.nlp-preprocessing-nested-returns-goal
+nlp-preprocessing-nested-returns known chars encoded =
+    let empty : known.loop-part.part-iterator ≡ [] = grind in
+    grind (empty, known.loop-part.invariant chars encoded, append-nil known.loop-part.result)
+
+pub nlp-georgianisation-word_end-returns-clause-bounds : needs.nlp-georgianisation-word_end-returns-clause-bounds-goal
+nlp-georgianisation-word_end-returns-clause-bounds known = known.loop-index.invariant

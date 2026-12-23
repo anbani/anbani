@@ -1,0 +1,121 @@
+-- Algebraic facts for the byte accumulators, Georgian case mapping and counts.
+from RattleGenerated.Prelude use Bool, List, [], cond, eqb, leb, ltb, true, false, ℕ,
+    ◌&&◌, ◌||◌, ◌∷◌, ◌++◌, ◌≡◌, ◌+◌, ◌-◌, ◌*◌, ◌≤◌, ◌<◌
+from Prim.Native.Nat use suc, zero
+from Rattle.core.specs.Text.Utf8 use IsUtf8, IsScalar, IsLast, AreScalars, encode_all
+from Rattle.core.specs.Text.Characters use characters_of
+from Rattle.core.specs.Lemmas.Text.Characters use has_its_characters
+from Rattle.core.specs.Lemmas.Text.Utf8 use took_last
+from native.List use get_or, get_elem?, get_or-append_right, length, length-append
+from native.Nat use add-mul, mul-add, mul-le-mul_left, mul-le-mul_right
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌
+use Rattle.anbani.specs.Contractions as contractions
+use Rattle.anbani.specs.Preprocessing as preprocessing
+use Rattle.anbani.specs.Statistics as statistics
+
+cases-bool : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+cases-bool true = inl refl
+cases-bool false = inr refl
+
+pub last-model : (bytes rest : List ℕ) (c : ℕ) → IsUtf8 bytes → IsLast bytes c rest →
+    contractions.last_scalar bytes ≡ c
+last-model bytes rest c valid last =
+    let chars = characters_of bytes in
+    let model = has_its_characters bytes valid in
+    let (earlier, _, _, same) = took_last chars c rest model.0 (last.0, sym model.1 ∙ last.1) in
+    let sizes = ap length same ∙ length-append earlier [ c ] in
+    let index : length chars - 1 ≡ length earlier = omega only sizes in
+    let last_index : get_or [ c ] (length earlier - length earlier) 0 ≡ c = grind in
+    ap (λ i. get_or chars i 0) index ∙
+        ap (λ cs. get_or cs (length earlier) 0) same ∙
+        get_or-append_right earlier [ c ] 0 (length earlier) omega ∙
+        last_index
+
+pub lower-scalar : (c : ℕ) → IsScalar c → IsScalar (preprocessing.lower c)
+lower-scalar c valid =
+    elim (cases-bool ((leb 7312 c && leb c 7354) || (leb 7357 c && leb c 7359))) [
+      | inl mtavruli ↦ inl (grind only mtavruli)
+      | inr other ↦
+        elim (cases-bool ((leb 4256 c && leb c 4293) || eqb c 4295 || eqb c 4301)) [
+          | inl asomtavruli ↦ inl (grind only (other, asomtavruli))
+          | inr plain ↦ grind only (other, plain, valid)
+        ]
+    ]
+
+pub normalized-scalar : (mode c : ℕ) → IsScalar c → IsScalar (preprocessing.normalized_char mode c)
+normalized-scalar mode c valid =
+    let kept = cond (preprocessing.letter c || preprocessing.kept_punctuation mode c) c 32 in
+    let scalar : IsScalar kept =
+        elim (cases-bool (preprocessing.letter c || preprocessing.kept_punctuation mode c)) [
+          | inl yes ↦ grind only (yes, valid)
+          | inr no ↦ inl (grind only no)
+        ] in
+    elim (cases-bool (eqb mode 1 && (eqb kept 63 || eqb kept 33))) [
+      | inl sentence ↦ inl (grind only sentence)
+      | inr other ↦ grind only (other, lower-scalar kept scalar)
+    ]
+
+pub normalized-scalars : (mode : ℕ) (collapse space : Bool) (cs : List ℕ) → AreScalars cs →
+    AreScalars (preprocessing.normalise_from mode collapse space cs)
+normalized-scalars _ _ _ [] _ = tt
+normalized-scalars mode collapse space (c ∷ rest) valid =
+    let normalized = preprocessing.normalized_char mode c in
+    let now_space = eqb normalized 32 in
+    let next = normalized-scalars mode collapse now_space rest valid.1 in
+    elim (cases-bool (collapse && space && now_space)) [
+      | inl omit ↦ grind only (omit, next)
+      | inr keep ↦ grind only (keep, normalized-scalar mode c valid.0, next)
+    ]
+
+pub sum-add : (c : ℕ) (entries : List (ℕ × ℕ)) →
+    statistics.sum (statistics.add_count c entries) ≡ statistics.sum entries + 1
+sum-add _ [] = refl
+sum-add c (entry ∷ rest) =
+    elim (cases-bool (eqb entry.0 c)) [
+      | inl hit ↦ grind only hit
+      | inr miss ↦
+        elim (cases-bool (ltb c entry.0)) [
+          | inl before ↦ grind only (miss, before)
+          | inr after ↦ grind only (miss, after, sum-add c rest)
+        ]
+    ]
+
+pub count-bound : (entries : List (ℕ × ℕ)) (cs : List ℕ) →
+    statistics.sum (statistics.count_from entries cs) ≤ statistics.sum entries + length cs
+count-bound entries [] = omega
+count-bound entries (c ∷ rest) =
+    elim (cases-bool (statistics.allowed c)) [
+      | inl counted ↦ grind only (counted, count-bound (statistics.add_count c entries) rest, sum-add c entries)
+      | inr skipped ↦ grind only (skipped, count-bound entries rest)
+    ]
+
+pub pairs-square : (entries : List (ℕ × ℕ)) →
+    statistics.pairs entries ≤ statistics.sum entries * statistics.sum entries
+pairs-square [] = omega
+pairs-square (entry ∷ rest) =
+    let n = entry.1 in
+    let total = statistics.sum rest in
+    let one : n * (n - 1) ≤ n * n = mul-le-mul_left n omega in
+    let both : (n + total) * (n + total) ≡ n * n + n * total + (total * n + total * total) =
+        add-mul n total (n + total) ∙
+        ap (λ x. x + total * (n + total)) (mul-add n n total) ∙
+        ap (λ x. n * n + n * total + x) (mul-add total n total) in
+    omega (one, pairs-square rest, both)
+
+pub sum-member : (entries : List (ℕ × ℕ)) (index : ℕ) (entry : ℕ × ℕ) →
+    get_elem? entries index ≡ some entry → entry.1 ≤ statistics.sum entries
+sum-member [] index entry found = absurd (grind only found)
+sum-member (head ∷ rest) zero entry found = grind only found
+sum-member (head ∷ rest) (suc index) entry found = omega only (sum-member rest index entry found)
+
+pub square-cap : (n : ℕ) → n ≤ 18446744073709551615 → n * n < 340282366920938463463374607431768211456
+square-cap n fits =
+    let first = mul-le-mul_left n fits in
+    let second = mul-le-mul_right 18446744073709551615 fits in
+    omega only (first, second)
+
+pub pairs-cap : (entries : List (ℕ × ℕ)) → statistics.sum entries ≤ 18446744073709551615 →
+    statistics.pairs entries < 340282366920938463463374607431768211456
+pairs-cap entries fits = omega only (pairs-square entries, square-cap (statistics.sum entries) fits)

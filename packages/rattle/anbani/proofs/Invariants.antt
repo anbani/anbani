@@ -1,4 +1,4 @@
-from RattleGenerated.Prelude use ThisTarget
+from RattleGenerated.Prelude use ThisTarget, List, ℕ
 mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
 from Rattle.anbani.crate.given {𝓁} use
     numerals-lookup-given, numerals-numeric_value-given,
@@ -14,12 +14,19 @@ from Rattle.anbani.crate.given {𝓁} use morse-tokens-given, morse-digit-given,
     morse-parse_escape-given
 use Rattle.anbani.specs.Morse as morse
 from Rattle.anbani.specs.MorseData use digits, direct, laz, laz_reverse
+from Rattle.anbani.crate.given {𝓁} use statistics-add_count-given, statistics-count_normalized-given,
+    statistics-friedman_ratio-given, nlp-contractions-lookup-given, nlp-contractions-match_in-given,
+    nlp-contractions-replace_all-given, nlp-preprocessing-normalise-given,
+    nlp-preprocessing-split_nonempty-given, nlp-preprocessing-nested-given, nlp-georgianisation-word_end-given
+use Rattle.anbani.specs.Contractions as contractions
+use Rattle.anbani.specs.Preprocessing as preprocessing
+use Rattle.anbani.specs.Statistics as statistics
 use Rattle.anbani.specs as specs
 use Rattle.anbani.specs.Alphabet as alphabet
 use Rattle.anbani.specs.Bicameral as bicameral
 use Rattle.anbani.specs.Convert as conversion
 from Rattle.core.specs.Text.Characters use characters_of
-from Rattle.core.specs.Text.Utf8 use IsUtf8
+from Rattle.core.specs.Text.Utf8 use IsUtf8, Encodes, encode_all
 from Prim.Native.Nat use ◌≤◌, ◌<◌, ◌-◌, ◌+◌
 from native.List use length, drop, take
 from Rattle.anbani.specs.AlphabetData use keys
@@ -224,4 +231,76 @@ morse-parse_escape = record {
         (now.scalar < morse.decimal_limit now.offset) ×
         (morse.parse_decimal now.scalar (take (7 - now.offset) (drop (now.args.start + now.offset) now.args.tokens.now)) ≡
          morse.parse_decimal 0 (take 7 (drop now.args.start now.args.tokens.now)));
+}
+
+abbrev pub statistics-add_count : statistics-add_count-given
+statistics-add_count = record {
+    loop-index = λ now. take now.index now.args.entries.old ++ statistics.add_count now.args.c (drop now.index now.args.entries.old) ≡
+        statistics.add_count now.args.c now.args.entries.old;
+}
+
+abbrev pub statistics-count_normalized : statistics-count_normalized-given
+statistics-count_normalized = record {
+    loop-c = λ now.
+        IsUtf8 now.c-iterator ×
+        (now.length + length (characters_of now.c-iterator) ≡ length (characters_of now.args.upper.now)) ×
+        (statistics.sum now.entries ≤ now.length) ×
+        (statistics.count_from now.entries (characters_of now.c-iterator) ≡ statistics.count (characters_of now.args.upper.now));
+}
+
+abbrev pub statistics-friedman_ratio : statistics-friedman_ratio-given
+statistics-friedman_ratio = record {
+    loop-pair = λ now.
+        (now.total + statistics.sum now.pair-iterator ≡ statistics.sum now.args.counts.now) ×
+        (now.numerator + statistics.pairs now.pair-iterator ≡ statistics.pairs now.args.counts.now);
+}
+
+abbrev pub nlp-contractions-lookup : nlp-contractions-lookup-given
+nlp-contractions-lookup = record {
+    loop-index = λ now.
+        let model = map (λ row. (row.0.now, row.1.now)) now.args.keys.now in
+        contractions.lookup now.args.word.now (drop now.index model) ≡ contractions.lookup now.args.word.now model;
+}
+
+abbrev pub nlp-contractions-match_in : nlp-contractions-match_in-given
+nlp-contractions-match_in = record {
+    loop-index = λ now.
+        let model = map (λ row. (row.0.now, row.1.now)) now.args.keys.now in
+        contractions.match_in now.args.text.now (drop now.index model) ≡ contractions.match_in now.args.text.now model;
+}
+
+abbrev pub nlp-contractions-replace_all : nlp-contractions-replace_all-given
+nlp-contractions-replace_all = record {
+    loop-_step = λ now.
+        let model = map (λ row. (row.0.now, row.1.now)) now.args.keys.now in
+        (length now.rest.now ≤ length now.args.text.now - now._step) ×
+        (now.output ++ contractions.replace_from (length now.args.text.now - now._step) now.previous now.rest.now model ≡
+            contractions.replace now.args.text.now model);
+}
+
+abbrev pub nlp-preprocessing-normalise : nlp-preprocessing-normalise-given
+nlp-preprocessing-normalise = record {
+    loop-character = λ now.
+        IsUtf8 now.character-iterator ×
+        (now.output ++ encode_all (preprocessing.normalise_from now.args.mode now.args.collapse now.in_space (characters_of now.character-iterator)) ≡
+            encode_all (preprocessing.normalise now.args.mode now.args.collapse (characters_of now.args.text.now)));
+}
+
+abbrev pub nlp-preprocessing-split_nonempty : nlp-preprocessing-split_nonempty-given
+nlp-preprocessing-split_nonempty = record {
+    loop-character = λ now.
+        IsUtf8 now.character-iterator ×
+        (now.result ++ preprocessing.split_from now.args.delimiter now.current (characters_of now.character-iterator) ≡
+            preprocessing.split now.args.delimiter (characters_of now.args.text.now));
+}
+
+abbrev pub nlp-preprocessing-nested : nlp-preprocessing-nested-given
+nlp-preprocessing-nested = record {
+    loop-part = λ now. (chars : List ℕ) → Encodes chars now.args.text.now →
+        now.result ++ preprocessing.nested now.part-iterator ≡ preprocessing.nested (preprocessing.split now.args.delimiter chars);
+}
+
+abbrev pub nlp-georgianisation-word_end : nlp-georgianisation-word_end-given
+nlp-georgianisation-word_end = record {
+    loop-index = λ now. (now.args.start ≤ now.end) × (now.args.start ≤ length now.args.cs.now → now.end ≤ length now.args.cs.now);
 }
