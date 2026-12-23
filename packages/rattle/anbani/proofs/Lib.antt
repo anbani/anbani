@@ -17,7 +17,7 @@ from std.Logic use inl, inr
 from std.Path use ap, refl, ◌∙◌
 from Rattle.anbani.crate.proofs.Support use
     mask-start, mask-step, mask-finish, sum-step, sum-finish, sum-overflow
-from Rattle.anbani.crate.proofs.AlphabetSupport use bytes-finish, conversion-map
+from Rattle.anbani.crate.proofs.AlphabetSupport use bytes-finish, bytes-step, conversion-map
 from Rattle.core.specs.Text.Utf8 use IsFirst
 from std.Path use subst, sym, ◌≡◌
 
@@ -168,3 +168,15 @@ alphabet-convert_unicameral-returns known characters encoded =
         empty known.loop-character.invariant in
     bytes-finish mapper bytes output finished characters encoded ∙
         sym (conversion-map known.args.source known.args.target characters)
+
+pub alphabet-convert_unicameral-loop-character-preserved : needs.alphabet-convert_unicameral-loop-character-preserved-goal
+alphabet-convert_unicameral-loop-character-preserved known =
+    let mapper = alphabet.letter known.args.source known.args.target in
+    let bytes = known.args.text.now in
+    let before = known.loop-character.character-iterator in
+    let after = known.borrow-next.new in
+    let output = known.loop-character.output in
+    let c = known.in-Some.field-0 in
+    let first : IsFirst before c after = grind in
+    subst (alphabet.ByteAccumulator mapper bytes after) (sym known.append_letter.ensures.value)
+        (bytes-step mapper bytes before output c after known.loop-character.invariant first)

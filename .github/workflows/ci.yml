@@ -350,8 +350,17 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/cache/restore@v6
         with:
-          path: ${{ runner.temp }}/rattle-upstream-cache
-          key: rattle-upstream-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/rattle/toolchain.lock.json', 'packages/rattle/compiler.lock.json', 'packages/rattle/MODULE.bazel.lock', 'packages/rattle/.bazelrc', 'packages/rattle/.bazelversion') }}
+          path: |
+            ${{ runner.temp }}/rattle-upstream-cache.tar.zst
+            ${{ runner.temp }}/rattle-upstream-cache.sha256
+          key: rattle-upstream-archive-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/rattle/toolchain.lock.json', 'packages/rattle/compiler.lock.json', 'packages/rattle/MODULE.bazel.lock', 'packages/rattle/.bazelrc', 'packages/rattle/.bazelversion') }}
+      - name: Verify and unpack the upstream dependency cache
+        if: steps.rattle-dependencies.outputs.cache-hit == 'true'
+        run: |
+          cd "$RUNNER_TEMP"
+          sha256sum --check rattle-upstream-cache.sha256
+          mkdir rattle-upstream-cache
+          tar --zstd -xf rattle-upstream-cache.tar.zst -C rattle-upstream-cache --no-same-owner
       - name: Build checked upstream standard library for the dependency cache
         id: warm-rattle-dependencies
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rattle-dependencies.outputs.cache-hit != 'true'
@@ -359,14 +368,23 @@ jobs:
         timeout-minutes: 25
         run: |
           bazel build --define checked=off --disk_cache="$RUNNER_TEMP/rattle-upstream-cache" @rattle//library/std
-          size=$(du -sk "$RUNNER_TEMP/rattle-upstream-cache" | cut -f1)
-          echo "Upstream-only cache: $size KiB"
-          if (( size <= 2097152 )); then echo 'cacheable=true' >> "$GITHUB_OUTPUT"; fi
+          cd "$RUNNER_TEMP"
+          tar -C rattle-upstream-cache -cf - . | zstd -q -T2 -3 -o rattle-upstream-cache.tar.zst
+          size=$(stat -c '%s' rattle-upstream-cache.tar.zst)
+          echo "Compressed upstream-only cache: $size bytes"
+          if (( size <= 2147483648 )); then
+            sha256sum rattle-upstream-cache.tar.zst > rattle-upstream-cache.sha256
+            echo 'cacheable=true' >> "$GITHUB_OUTPUT"
+          else
+            rm rattle-upstream-cache.tar.zst
+          fi
       - name: Save upstream dependencies before Anbani code is built
         if: steps.warm-rattle-dependencies.outputs.cacheable == 'true'
         uses: actions/cache/save@v6
         with:
-          path: ${{ runner.temp }}/rattle-upstream-cache
+          path: |
+            ${{ runner.temp }}/rattle-upstream-cache.tar.zst
+            ${{ runner.temp }}/rattle-upstream-cache.sha256
           key: ${{ steps.rattle-dependencies.outputs.cache-primary-key }}
       - run: |
           python packages/py/tools/rattle-build.py check --metrics "$RUNNER_TEMP/rattle-build-metrics.json" \
@@ -398,11 +416,15 @@ jobs:
         timeout-minutes: 30
         run: |
           mkdir -p "$RUNNER_TEMP/rattle-diagnostics"
+          cache_args=()
+          if [[ -d "$RUNNER_TEMP/rattle-upstream-cache" ]]; then
+            cache_args=(--disk_cache="$RUNNER_TEMP/rattle-upstream-cache")
+          fi
           for target in //anbani:anbani.dev //anbani:anbani.tests.dev //cli:anbani_rattle.dev; do
             name=${target##*:}
             log="$RUNNER_TEMP/rattle-diagnostics/$name.log"
             result=0
-            timeout --signal=TERM --kill-after=15s 8m bazel run --define checked=off "$target" > "$log" 2>&1 || result=$?
+            timeout --signal=TERM --kill-after=15s 8m bazel run --define checked=off "${cache_args[@]}" "$target" > "$log" 2>&1 || result=$?
             echo "$target exited with status $result"
             grep -E '^error|^    goal' "$log" | head -80 || true
           done
