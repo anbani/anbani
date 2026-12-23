@@ -103,3 +103,23 @@ pub fn from_roman(text: &str) -> Result<u16, Error>
     }
     Ok(total)
 }
+
+#[test]
+fn all_canonical_roman_values() {
+    // Independently render each decimal place to check the greedy table's full domain.
+    let thousands = ["", "M", "MM", "MMM"];
+    let hundreds = ["", "C", "CC", "CCC", "CD", "D", "DC", "DCC", "DCCC", "CM"];
+    let tens = ["", "X", "XX", "XXX", "XL", "L", "LX", "LXX", "LXXX", "XC"];
+    let ones = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"];
+    for n in 1u16..4000 {
+        let expected = format!("{}{}{}{}", thousands[usize::from(n / 1000)],
+            hundreds[usize::from(n / 100 % 10)], tens[usize::from(n / 10 % 10)], ones[usize::from(n % 10)]);
+        let written = to_roman(i64::from(n)).unwrap();
+        assert_eq!(written.as_str(), expected.as_str());
+        assert_eq!(from_roman(written.as_str()).unwrap(), n);
+    }
+    assert_eq!(from_roman("\u{a0}mCmXcIv\u{a0}").unwrap(), 1994);
+    assert!(from_roman("MMMM").is_err());
+    assert!(from_roman("IC").is_err());
+    assert!(from_roman("Ⅴ").is_err());
+}

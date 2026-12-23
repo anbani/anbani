@@ -114,7 +114,7 @@ class RattleReleaseTests(unittest.TestCase):
 
         with patch.object(pipeline, "ROOT", repo), patch.object(pipeline.release, "git", return_value=self.sha) as git, \
                 patch.object(pipeline, "package_release") as pack, patch.object(pipeline, "consumer", side_effect=consumer):
-            pipeline.rehearse_release(self.root / "cli", None, out, evidence)
+            pipeline.rehearse_release(self.root / "cli", None, None, out, evidence)
         git.assert_called_once_with(repo, "rev-parse", "HEAD")
         self.assertEqual(pack.call_args.args[0].source_sha, self.sha)
         self.assertEqual(release.validate_manifest(self.context, out)["source_sha"], self.sha)
@@ -216,6 +216,18 @@ class RattleReleaseTests(unittest.TestCase):
         self.assertEqual(report["source_sha"], self.sha)
         self.assertEqual(report["compiler_sha256"], self.compiler_sha)
         self.assertEqual(set(report["measurements"]), {"cold_build", "warm_build", "checked_tests"})
+
+    def test_spell_pack_evidence_is_bound_to_the_pinned_assets(self):
+        lock = {"schema": 1, "repository": "Anbani/anbani", "tag": "spell-ka-licensed-aaaaaaaaaaaa",
+                "files": {name: "a" * 64 for name in ("spellcheck.bin", "spellcheck.meta.json", "spellcheck.freq.txt", "SOURCES.md")},
+                "states": 12, "edges": 17, "words": 8, "topological_order": "targets-smaller-than-source"}
+        report = {"tag": lock["tag"], "pack_sha256": "a" * 64, "states": 12, "edges": 17,
+                  "membership_cases": 520, "corruption_rejections": 2}
+        release.validate_rattle_spell_evidence(report, lock)
+        with self.assertRaisesRegex(release.ReleaseError, "differs from"):
+            release.validate_rattle_spell_evidence({**report, "membership_cases": 519}, lock)
+        with self.assertRaisesRegex(release.ReleaseError, "does not identify"):
+            release.validate_rattle_spell_evidence(report, {**lock, "tag": "spell-ka-licensed-bbbbbbbbbbbb"})
 
     def test_checked_module_lock_must_be_committed_and_unchanged(self):
         script = Path(__file__).resolve().parents[1] / "rattle-build.py"

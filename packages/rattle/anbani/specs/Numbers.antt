@@ -2,7 +2,7 @@
 from Prim.Native.Nat use zero, suc
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, not, take, true,
-    ℕ, ◌≤◌, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌||◌, ◌∷◌
+    ℕ, ⊤, ◌≤◌, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌||◌, ◌∷◌
 from native.List use get_or
 from Rattle.anbani.specs.NumbersData use below_20, vigesimal, hundreds, scales, roman
 from Rattle.anbani.specs.Morse use same, prefix
@@ -104,9 +104,12 @@ abbrev pub ends : List ℕ → List ℕ → Bool
 ends text suffix = leb (length suffix) (length text) &&
     same (drop (length text - length suffix) text) suffix
 
+abbrev pub strip_suffix : List ℕ → List ℕ → Option (List ℕ)
+strip_suffix text suffix =
+    cond (ends text suffix) (Some (take (length text - length suffix) text)) None
+
 abbrev pub remove_suffix : List ℕ → List ℕ → List ℕ
-remove_suffix text suffix =
-    cond (ends text suffix) (take (length text - length suffix) text) text
+remove_suffix text suffix = elim (strip_suffix text suffix) [ Some head ↦ head | None ↦ text ]
 
 abbrev pub ordinal_stem : ℕ → List ℕ
 ordinal_stem n =
@@ -200,14 +203,19 @@ fraction numerator denominator =
       (Some (cond (eqb numerator 1 && eqb denominator 2) half
         (cardinal_from numerator scales ++ [ 32 ] ++ fraction_word denominator))) None
 
+abbrev pub lari_part : ℕ → ℕ → List ℕ
+lari_part whole fraction =
+    cond (ltb 0 whole || eqb fraction 0) (cardinal_from whole scales ++ lari) []
+
+abbrev pub tetri_part : ℕ → ℕ → List ℕ
+tetri_part whole fraction =
+    cond (ltb 0 fraction) ((cond (ltb 0 whole) and []) ++ cardinal_from fraction scales ++ tetri) []
+
 abbrev pub lari_words : ℕ → Bool → List ℕ
 lari_words magnitude negative =
     let whole = magnitude / 100 in
     let fraction = magnitude % 100 in
-    (cond negative minus []) ++
-    (cond (ltb 0 whole || eqb fraction 0) (cardinal_from whole scales ++ lari) []) ++
-    (cond (ltb 0 fraction)
-      ((cond (ltb 0 whole) and []) ++ cardinal_from fraction scales ++ tetri) [])
+    (cond negative minus []) ++ lari_part whole fraction ++ tetri_part whole fraction
 
 abbrev pub roman_from : ℕ → List (ℕ × List ℕ) → List ℕ
 roman_from _ [] = []

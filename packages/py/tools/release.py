@@ -531,6 +531,24 @@ def validate_letter_sweep(evidence, source_sha):
             "Rattle letter numeral sweep digest is invalid")
 
 
+def validate_rattle_spell_lock(lock):
+    require(isinstance(lock, dict) and lock.get("schema") == 1 and lock.get("repository") == "Anbani/anbani", "invalid Rattle spell pack lock")
+    require(lock.get("topological_order") == "targets-smaller-than-source", "unsupported spell pack topology")
+    require(type(lock.get("tag")) is str and re.fullmatch(r"spell-ka-licensed-[0-9a-f]{12}", lock["tag"]), "invalid spell pack tag")
+    files = lock.get("files")
+    require(isinstance(files, dict) and set(files) == {"spellcheck.bin", "spellcheck.meta.json", "spellcheck.freq.txt", "SOURCES.md"}
+            and all(type(value) is str and re.fullmatch(r"[0-9a-f]{64}", value) for value in files.values()), "invalid spell pack asset lock")
+    require(lock["tag"].endswith(files["spellcheck.bin"][:12]), "spell pack tag does not identify its binary")
+    require(all(type(lock.get(key)) is int and lock[key] > 0 for key in ("states", "edges", "words")), "invalid spell pack dimensions")
+
+
+def validate_rattle_spell_evidence(report, lock):
+    validate_rattle_spell_lock(lock)
+    expected = {"tag": lock["tag"], "pack_sha256": lock["files"]["spellcheck.bin"],
+                "states": lock["states"], "edges": lock["edges"], "membership_cases": 520, "corruption_rejections": 2}
+    require(report == expected, "Rattle spell pack evidence differs from the pinned pack or checks")
+
+
 def require_rattle_preview(operations):
     minimum = {"core.classify", "core.convert", "core.interpret", "toolkit.numeric_value", "morse.encode", "morse.decode"}
     require(minimum <= operations, "Rattle preview requires completed conversion, interpretation and Morse support")
@@ -629,6 +647,12 @@ def validate_rattle_payload_set(context, artifacts):
             support, lambda name: json_read(source.extractfile(prefix + "spec/" + name).read(), name))
         lock = source.extractfile(prefix + "toolchain.lock.json").read()
         compiler = json_read(source.extractfile(prefix + "compiler.lock.json").read(), "Rattle compiler lock")
+        spell_path = prefix + "spell-pack.lock.json"
+        if spell_path in source.getnames():
+            spell_lock = json_read(source.extractfile(spell_path).read(), "Rattle spell pack lock")
+            validate_rattle_spell_evidence(report.get("spell_pack"), spell_lock)
+        else:
+            require("spell_pack" not in report, "Rattle proof report claims an unbundled spell pack lock")
     require(set(report["operations"]) == operations and len(report["operations"]) == len(operations), "Rattle proof coverage differs from support manifest")
     require(report["claims"] == support.get("proof_claims"), "Rattle proof claims differ from support manifest")
     require(report.get("conversion_scope") == support.get("conversion_scope"), "Rattle proof conversion scope differs from support manifest")
@@ -657,6 +681,8 @@ def validate_rattle_consumer(context, artifacts, report):
         proof = rattle_proof_report(context, proof_path)
         if "letter_sweep" in proof:
             require(report.get("letter_sweep") == proof["letter_sweep"], "downloaded Rattle letter numeral sweep differs from build evidence")
+        if "spell_pack" in proof:
+            require(report.get("spell_pack") == proof["spell_pack"], "downloaded Rattle spell pack checks differ from build evidence")
 
 
 def rattle_release_body(context, report):
@@ -669,6 +695,8 @@ def rattle_release_body(context, report):
     )
     if "letter_sweep" in report:
         extended += f"- Letter numerals: {report['letter_sweep']['pairs']} Rust/Rattle comparison pairs.\n"
+    if "spell_pack" in report:
+        extended += f"- Optional licensed spell pack: {report['spell_pack']['membership_cases']} membership checks and two corrupted-pack rejections.\n"
     extended = ("## Extended coverage\n\n" + extended + "\n") if extended else ""
     return (f"Source commit `{context.source_sha}`\n\n"
             f"Linux x86-64-v3 native Rattle library and CLI. The compiler is pinned to upstream `{report['upstream_commit']}`. "

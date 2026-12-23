@@ -33,6 +33,29 @@ fn split(tetri: i64) -> Result<(u64, u64), Error>
     Ok((lari, m % 100))
 }
 
+#[total]
+fn lari_part(lari: u64, rest: u64) -> String
+    requires { lari ≤ 999999999999999999 }
+    ensures { result ≡ numbers.lari_part lari rest }
+{
+    if lari == 0 && rest > 0 { return String::new(); }
+    let mut out = unsigned_words(lari);
+    out.push_str(" ლარი");
+    out
+}
+
+#[total]
+fn tetri_part(lari: u64, rest: u64) -> String
+    requires { rest < 100 }
+    ensures { result ≡ numbers.tetri_part lari rest }
+{
+    if rest == 0 { return String::new(); }
+    let mut out = String::from(if lari > 0 { " და " } else { "" });
+    out.push_str(&unsigned_words(rest));
+    out.push_str(" თეთრი");
+    out
+}
+
 /// An amount in words: `123450` → `ათას ორას ოცდათოთხმეტი ლარი და ორმოცდაათი თეთრი`; `50` → `ორმოცდაათი თეთრი`.
 ///
 /// # Errors
@@ -50,17 +73,8 @@ pub fn lari_words(tetri: i64) -> Result<String, Error>
 {
     let (lari, rest) = split(tetri)?;
     let mut out = String::from(if tetri < 0 { "მინუს " } else { "" });
-    if lari > 0 || rest == 0 {
-        out.push_str(&unsigned_words(lari));
-        out.push_str(" ლარი");
-    }
-    if rest > 0 {
-        if lari > 0 {
-            out.push_str(" და ");
-        }
-        out.push_str(&unsigned_words(rest));
-        out.push_str(" თეთრი");
-    }
+    out.push_str(&lari_part(lari, rest));
+    out.push_str(&tetri_part(lari, rest));
     Ok(out)
 }
 

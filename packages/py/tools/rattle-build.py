@@ -128,6 +128,24 @@ def letter_sweep(cli, support):
     return compare_letter_sweep(executable.stdout, reference.stdout, release.git(ROOT, "rev-parse", "HEAD"))
 
 
+def check_spell_pack(cli, package):
+    lock_path = package / "spell-pack.lock.json"
+    if not lock_path.is_file():
+        return None
+    from rattle_spell_conformance import run
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    release.validate_rattle_spell_lock(lock)
+    with tempfile.TemporaryDirectory(prefix="anbani-rattle-spell-") as directory:
+        pack = Path(directory)
+        for name in lock["files"]:
+            url = f"https://github.com/anbani/anbani/releases/download/{quote(lock['tag'], safe='')}/{quote(name, safe='')}"
+            status, _, payload = release.HTTP().request("GET", url, limit=16 * 1024 * 1024)
+            if status != 200:
+                raise ValueError(f"pinned spell asset returned HTTP {status}: {name}")
+            (pack / name).write_bytes(payload)
+        return run(pack, cli, lock)
+
+
 def verify_module_lock(root=ROOT, package=PACKAGE):
     lock = package / "MODULE.bazel.lock"
     relative = lock.relative_to(root).as_posix()
@@ -205,14 +223,15 @@ def check(metrics_path=None, *, rehearsal=None, evidence=None):
     support = json.loads((PACKAGE / "support.json").read_text(encoding="utf-8"))
     conformance(cli, PACKAGE / "support.json", ROOT / "common/spec", cwd=PACKAGE)
     sweep = letter_sweep(cli, support)
+    spell_pack = check_spell_pack(cli, PACKAGE)
     negative_proof_control()
     verify_module_lock()
     if rehearsal is None:
         with tempfile.TemporaryDirectory(prefix="anbani-rattle-ci-consumer-") as directory:
             external_consumer(PACKAGE, Path(directory) / "consumer")
     else:
-        rehearse_release(cli, sweep, rehearsal, evidence)
-    return cli, sweep
+        rehearse_release(cli, sweep, spell_pack, rehearsal, evidence)
+    return cli, sweep, spell_pack
 
 
 def deterministic_archive(destination, prefix, files):
@@ -247,11 +266,11 @@ def tracked_source_files():
 def build(context, out):
     if os.environ.get("RATTLE_UPSTREAM_CACHE"):
         raise ValueError("tagged Rattle release must build without a dependency action cache")
-    cli, sweep = check()
-    package_release(context, out, cli, sweep)
+    cli, sweep, spell_pack = check()
+    package_release(context, out, cli, sweep, spell_pack)
 
 
-def package_release(context, out, cli, sweep):
+def package_release(context, out, cli, sweep, spell_pack):
     if out.exists() and any(out.iterdir()):
         raise ValueError("Rattle release output directory must be empty")
     out.mkdir(parents=True, exist_ok=True)
@@ -306,18 +325,20 @@ def package_release(context, out, cli, sweep):
             report["extended_suites"] = extended
         if sweep is not None:
             report["letter_sweep"] = sweep
+        if spell_pack is not None:
+            report["spell_pack"] = spell_pack
         (out / names["rattle-proof-report"]).write_bytes(release.json_bytes(report))
     release.inspect_payloads(context, out)
 
 
-def rehearse_release(cli, sweep, out, evidence):
+def rehearse_release(cli, sweep, spell_pack, out, evidence):
     # Exercise the exact payload and consumer logic without creating a Git tag or release.
     version = json.loads((ROOT / "common/versions.json").read_text(encoding="utf-8"))["families"]["rattle"]
     tag = f"rattle-v{version}"
     if release.parse_tag(tag) != ("rattle", version):
         raise ValueError("invalid Rattle rehearsal version")
     context = release.Context(ROOT, tag, "rattle", version, release.git(ROOT, "rev-parse", "HEAD"), [])
-    package_release(context, out, cli, sweep)
+    package_release(context, out, cli, sweep, spell_pack)
     release.create_manifest(context, out)
     consumer(context, out, evidence)
     release.validate_rattle_consumer(context, out, json.loads(evidence.read_text(encoding="utf-8")))
@@ -361,6 +382,7 @@ def consumer(context, artifacts, evidence):
         conformance(binary, source / "support.json", source / "spec", cwd=work)
         support = json.loads((source / "support.json").read_text(encoding="utf-8"))
         sweep = letter_sweep(binary, support)
+        spell_pack = check_spell_pack(binary, source)
         result = run_process([str(binary), "call", "unknown-operation", "ა"], cwd=work, timeout=60, capture_output=True, check=False)
         if result.returncode != 2:
             raise ValueError("downloaded Rattle CLI did not reject an unsupported operation")
@@ -374,6 +396,8 @@ def consumer(context, artifacts, evidence):
               "binary_conformance": True, "external_source": True, "negative_input": True}
     if sweep is not None:
         report["letter_sweep"] = sweep
+    if spell_pack is not None:
+        report["spell_pack"] = spell_pack
     evidence.write_bytes(release.json_bytes(report))
 
 

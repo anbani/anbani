@@ -1,0 +1,181 @@
+//! Reader for the public Anbani schema-1 spell-check DAWG. The caller supplies
+//! the verified binary bytes and the alphabet from the corresponding metadata.
+const HEADER: usize = 28;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PackError {
+    BadMagic,
+    UnsupportedSchema,
+    Truncated,
+    AlphabetMismatch,
+    Corrupt,
+}
+
+ghost { use Rattle.anbani.specs.Spell as spell };
+
+#[total]
+fn read_word(bytes: &[u8], offset: usize) -> Option<u32>
+    ensures { result ≡ spell.read_word bytes.now offset }
+{
+    let end = offset.checked_add(4)?;
+    let field = bytes.get(offset..end)?;
+    Some(u32::from_le_bytes([field[0], field[1], field[2], field[3]]))
+}
+
+#[total]
+fn at_word(bytes: &[u8], index: usize) -> Option<usize> {
+    let offset = index.checked_mul(4)?;
+    Some(read_word(bytes, offset)? as usize)
+}
+
+/// A validated read-only automaton. All adjacency arrays borrow the source blob.
+#[derive(Drop)]
+pub struct Dawg<'a> {
+    starts: &'a [u8],
+    finals: &'a [u8],
+    symbols: &'a [u8],
+    targets: &'a [u8],
+    alphabet: &'a [char],
+    root: usize,
+    states: usize,
+}
+
+impl<'a> Dawg<'a> {
+    /// Validate dimensions, ordered offsets and symbols, references, and the released pack’s topological order.
+    #[total]
+    pub fn from_bytes(blob: &'a [u8], alphabet: &'a [char]) -> Result<Self, PackError> {
+        if blob.get(..4) != Some(b"ABSC".as_slice()) { return Err(PackError::BadMagic); }
+        let format = blob.get(4..6).ok_or(PackError::Truncated)?;
+        if format != [1, 0] { return Err(PackError::UnsupportedSchema); }
+        let states = read_word(blob, 8).ok_or(PackError::Truncated)? as usize;
+        let edges = read_word(blob, 12).ok_or(PackError::Truncated)? as usize;
+        let root = read_word(blob, 16).ok_or(PackError::Truncated)? as usize;
+        let symbols_in_header = read_word(blob, 20).ok_or(PackError::Truncated)? as usize;
+        if symbols_in_header != alphabet.len() || alphabet.len() > 256 { return Err(PackError::AlphabetMismatch); }
+        if states == 0 || root >= states { return Err(PackError::Corrupt); }
+        let offsets_len = states.checked_add(1).and_then(|n| n.checked_mul(4)).ok_or(PackError::Truncated)?;
+        let finals_len = states / 8 + usize::from(states % 8 != 0);
+        let targets_len = edges.checked_mul(4).ok_or(PackError::Truncated)?;
+        let after_offsets = HEADER.checked_add(offsets_len).ok_or(PackError::Truncated)?;
+        let after_finals = after_offsets.checked_add(finals_len).ok_or(PackError::Truncated)?;
+        let after_symbols = after_finals.checked_add(edges).ok_or(PackError::Truncated)?;
+        let after_targets = after_symbols.checked_add(targets_len).ok_or(PackError::Truncated)?;
+        if after_targets != blob.len() { return Err(PackError::Truncated); }
+        let graph = Self {
+            starts: blob.get(HEADER..after_offsets).ok_or(PackError::Truncated)?,
+            finals: blob.get(after_offsets..after_finals).ok_or(PackError::Truncated)?,
+            symbols: blob.get(after_finals..after_symbols).ok_or(PackError::Truncated)?,
+            targets: blob.get(after_symbols..after_targets).ok_or(PackError::Truncated)?,
+            alphabet, root, states,
+        };
+        graph.validate()?;
+        Ok(graph)
+    }
+
+    #[total]
+    fn range(&self, state: usize) -> Option<(usize, usize)> {
+        if state >= self.states { return None; }
+        let start = at_word(self.starts, state)?;
+        let end = at_word(self.starts, state.checked_add(1)?)?;
+        if start > end || end > self.symbols.len() { return None; }
+        Some((start, end))
+    }
+
+    #[total]
+    fn next_state(&self, edge: usize) -> Option<usize> {
+        let next = at_word(self.targets, edge)?;
+        if next >= self.states { None } else { Some(next) }
+    }
+
+    #[total]
+    fn validate(&self) -> Result<(), PackError> {
+        if at_word(self.starts, 0) != Some(0) || at_word(self.starts, self.states) != Some(self.symbols.len()) {
+            return Err(PackError::Corrupt);
+        }
+        for state in 0..self.states {
+            let (start, end) = self.range(state).ok_or(PackError::Corrupt)?;
+            let mut previous: Option<u8> = None;
+            for edge in start..end {
+                let symbol = *self.symbols.get(edge).ok_or(PackError::Corrupt)?;
+                if usize::from(symbol) >= self.alphabet.len() || previous.is_some_and(|p| p >= symbol) {
+                    return Err(PackError::Corrupt);
+                }
+                previous = Some(symbol);
+                match self.next_state(edge) {
+                    Some(next) if next < state => {}
+                    _ => return Err(PackError::Corrupt),
+                }
+            }
+        }
+        // Every edge goes to a smaller state number in the approved pack;
+        // this strict topological order rules out cycles.
+        Ok(())
+    }
+
+    #[total]
+    fn step(&self, state: usize, character: char) -> Option<usize> {
+        let id = self.alphabet.iter().position(|c| *c == character)?;
+        let (start, end) = self.range(state)?;
+        for edge in start..end {
+            if usize::from(*self.symbols.get(edge)?) == id { return self.next_state(edge); }
+        }
+        None
+    }
+
+    /// Lookup without normalization, in the exact alphabet of this DAWG.
+    #[total]
+    pub fn contains(&self, word: &str) -> bool {
+        let mut state = self.root;
+        for character in word.chars() {
+            match self.step(state, character) {
+                Some(next) => state = next,
+                None => return false,
+            }
+        }
+        match self.finals.get(state / 8) {
+            Some(value) => (*value >> (state % 8)) & 1 == 1,
+            None => false,
+        }
+    }
+
+    /// Spell pack membership after the published Georgian case and trim folding.
+    #[total]
+    pub fn check(&self, word: &str) -> bool {
+        self.contains(fold(word).as_str())
+    }
+
+    pub fn states(&self) -> usize { self.states }
+    pub fn edge_count(&self) -> usize { self.symbols.len() }
+}
+
+#[total]
+pub fn fold(word: &str) -> String {
+    let mut output = String::new();
+    for character in word.trim().chars() {
+        let code = character as u32;
+        if code >= 0x1c90 && code <= 0x1cbf {
+            output.push(char::from_u32(code - 0xbc0).unwrap_or(character));
+        } else { output.push(character); }
+    }
+    output
+}
+
+#[test]
+fn validates_membership_and_corruption() {
+    // Three states, root 2, accepting states 0 and 1, words ა and აბ.
+    let data: [u8; 55] = [
+        65,66,83,67,1,0,0,0,3,0,0,0,2,0,0,0,2,0,0,0,2,0,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,1,0,0,0,2,0,0,0,
+        3,1,0,0,0,0,0,1,0,0,0,
+    ];
+    let alphabet = ['ა','ბ'];
+    let graph = Dawg::from_bytes(&data, &alphabet).unwrap();
+    assert!(graph.check("ᲐᲑ"));
+    assert!(graph.check(" ა "));
+    assert!(!graph.contains("ბ"));
+    assert!(!graph.contains("აბა"));
+    let mut cycle = data;
+    cycle[51] = 2;
+    assert!(Dawg::from_bytes(&cycle, &alphabet).is_err());
+    assert!(Dawg::from_bytes(&data[..54], &alphabet).is_err());
+}

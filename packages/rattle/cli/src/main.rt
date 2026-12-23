@@ -590,6 +590,29 @@ fn main() -> u8 {
             println!("anbani-rattle call <operation> <text> [arguments...]");
             println!("anbani-rattle call-stdin <operation> [arguments...]");
             println!("anbani-rattle capabilities");
+            println!("anbani-rattle spell-check-pack <alphabet> [words...] < spellcheck.bin");
+            0
+        }
+        "spell-check-pack" => {
+            let alphabet = match args.next() {
+                Some(value) => value.chars().collect::<Vec<char>>(),
+                None => return 2,
+            };
+            let mut bytes = Vec::new();
+            if std::io::stdin().read_to_end(&mut bytes).is_err() { return 1; }
+            let graph = match anbani::spell::Dawg::from_bytes(&bytes, &alphabet) {
+                Ok(value) => value,
+                Err(_) => return 2,
+            };
+            let mut output = format!("{{\"states\":{},\"edges\":{},\"answers\":[", graph.states(), graph.edge_count());
+            let mut first = true;
+            for word in args {
+                if !first { output.push(','); }
+                first = false;
+                output.push_str(if graph.check(word.as_str()) { "true" } else { "false" });
+            }
+            output.push_str("]}");
+            println!("{}", output);
             0
         }
         "capabilities" => {

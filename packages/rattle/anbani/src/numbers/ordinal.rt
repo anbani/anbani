@@ -80,6 +80,16 @@ pub(crate) fn ordinal_below_1000(n: u16) -> String
 }
 
 #[total]
+fn strip_suffix_exact<'a>(text: &'a str, suffix: &str) -> Option<&'a str>
+    ensures { elim result [ Some head ↦ Some head.now | None ↦ None ] ≡ numbers.strip_suffix text.now suffix.now }
+{
+    if let Some(head) = text.strip_suffix(suffix) {
+        return Some(head);
+    }
+    None
+}
+
+#[total]
 pub(crate) fn ordinal_scale(multiplier: u16, stem: &str) -> String
     requires { 1 ≤ multiplier × multiplier < 1000 }
     ensures { result ≡ numbers.ordinal_scale multiplier stem.now }
@@ -89,9 +99,11 @@ pub(crate) fn ordinal_scale(multiplier: u16, stem: &str) -> String
     let mut output = String::from("მე");
     if stem == "ათას" {
         output.push_str(&joined);
-    } else {
-        output.push_str(joined.strip_suffix("ი").unwrap_or(&joined));
+        output.push_str(stem);
+        output.push('ე');
+        return output;
     }
+    output.push_str(strip_suffix_exact(&joined, "ი").unwrap_or(&joined));
     output.push_str(stem);
     output.push('ე');
     output
@@ -134,13 +146,33 @@ fn side(n: i64) -> Result<Side, Error> {
 }
 
 #[total]
+fn decimal_digit(n: u8) -> &'static str
+    requires { n < 10 }
+    ensures { result.now ≡ [ 48 + n ] }
+{
+    match n {
+        0 => "0",
+        1 => "1",
+        2 => "2",
+        3 => "3",
+        4 => "4",
+        5 => "5",
+        6 => "6",
+        7 => "7",
+        8 => "8",
+        9 => "9",
+        _ => "",
+    }
+}
+
+#[total]
 fn decimal_digits(n: u64, fuel: u8) -> String
     ensures { result ≡ numbers.decimal_from fuel n }
 {
     if fuel == 0 { return String::new(); }
-    let mut output = if n < 10 { String::new() } else { decimal_digits(n / 10, fuel - 1) };
-    let digit = (n % 10) as u32;
-    output.push(char::from_u32(48 + digit).unwrap_or('0'));
+    if n < 10 { return String::from(decimal_digit(n as u8)); }
+    let mut output = decimal_digits(n / 10, fuel - 1);
+    output.push_str(decimal_digit((n % 10) as u8));
     output
 }
 
@@ -161,12 +193,11 @@ pub fn ordinal_digits(n: i64) -> Result<String, Error>
     if word.starts_with("მე") {
         let mut output = String::from("მე-");
         output.push_str(&digits);
-        Ok(output)
-    } else {
-        let mut output = digits;
-        output.push_str("-ე");
-        Ok(output)
+        return Ok(output);
     }
+    let mut output = digits;
+    output.push_str("-ე");
+    Ok(output)
 }
 
 #[total]
@@ -253,16 +284,14 @@ fn fraction_word(den: i64) -> Result<String, Error>
         return Ok(String::from("ნახევარი"));
     }
     let ordinal = ordinal_words(den)?;
-    let result = if let Some(head) = ordinal.strip_suffix("პირველი") {
+    if let Some(head) = strip_suffix_exact(&ordinal, "პირველი") {
         let mut value = String::from(head);
         value.push_str("მეერთედი");
-        value
-    } else {
-        let mut value = ordinal;
-        value.push_str("დი");
-        value
-    };
-    Ok(result)
+        return Ok(value);
+    }
+    let mut value = ordinal;
+    value.push_str("დი");
+    Ok(value)
 }
 
 /// A fraction in words: `(3, 4)` → `სამი მეოთხედი`, `(1, 2)` → `ნახევარი` (the composition is a convention).

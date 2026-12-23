@@ -20,6 +20,7 @@ pub mod LegacyData
 pub mod Legacy
 pub mod Phon
 pub mod Art
+pub mod Spell
 
 from Rattle.anbani.specs.Letters use mkhedruli, mtavruli, asomtavruli, nuskhuri, latin, cyrillic, braille, numerals
 from Rattle.core.specs.Text.Utf8 use Encodes

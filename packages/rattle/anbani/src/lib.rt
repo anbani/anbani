@@ -16,6 +16,7 @@ pub mod phon;
 pub mod lorem;
 pub mod morph;
 pub mod art;
+pub mod spell;
 pub mod script;
 
 pub const VERSION: &str = "4.0.0";

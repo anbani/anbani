@@ -37,6 +37,8 @@ from Rattle.core.specs.Lemmas.Text.Utf8 use utf8_after, encode_length
 from Rattle.core.specs.Lemmas.Text.Str use test_out
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_at, at_reverse
 from RattleLanguage.Target use address_space
+from RattleOwnership.References use RefValue
+from Rattle.core.specs.Sequences.Slice use Gets, HasAt
 from native.Nat use mod-eq_of_lt, mul-le-mul_left
 from std.List use append-nil, append_assoc, reverse, ◌++◌, ◌∷◌
 from Rattle.anbani.specs.AlphabetData use tables, keys
@@ -1865,6 +1867,14 @@ normalize-modernise-returns known =
     sym (append-nil known.loop-_step.modern) ∙
         ap (λ bytes. known.loop-_step.modern ++ bytes) (sym done) ∙ known.loop-_step.invariant.1
 
+first-option-model : (values : List ℕ) (found : Option (RefValue ℕ)) →
+    Gets (0 < length values) (λ item. HasAt values 0 item.now) found →
+    (elim found [ some item ↦ some item.now | none ↦ none ]) ≡ phon.first values
+first-option-model [] none _ = refl
+first-option-model [] (some item) fact = absurd (omega only fact.0)
+first-option-model (c ∷ rest) none fact = absurd (fact omega)
+first-option-model (c ∷ rest) (some item) fact = grind only fact.1
+
 pub phon-fold-returns-then-is_letter_row : needs.phon-fold-returns-then-is_letter_row-goal
 phon-fold-returns-then-is_letter_row known =
     let row = known.in-Some-find_index.field-0 in
@@ -1873,8 +1883,8 @@ phon-fold-returns-then-is_letter_row known =
         (omega) known.element-value.is (grind) known.element-value-2.is in
     let values : known.deref.result.now ≡ characters_of (get_or (get_or tables 1 []) row []) =
         grind (bytes, known.characters.ensures.value, known.deref.ensures.value) in
-    let actual : known.copied.result ≡ phon.first (known.deref.result.now) =
-        grind (known.first.ensures.value, known.copied.ensures.value) in
+    let actual = known.copied.ensures.value ∙
+        first-option-model known.deref.result.now known.first.result known.first.ensures.value in
     let head : known.loop-script.script-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new = grind in
     let found : alphabet.find known.in-Some.field-0.now known.args.c ≡ some row = grind in
     let is_letter : phon.letter_row row ≡ true = grind in

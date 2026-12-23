@@ -45,6 +45,7 @@ The typed library surface includes script classification, additive numeric value
 - `anbani::morph::{decline, oblique_candidates, segment, analyze, conjugate, NounOptions, Stem}` for noun declension and curated verb paradigms
 - `anbani::lorem::Lorem` for repeatable seeded text and names
 - `anbani::art::{font, render, alphabet, FONTS}`, `art::colour` and `art::homoglyph` for TextArt and its color and glyph metadata
+- `anbani::spell::Dawg::{from_bytes, contains, check}` for the optional licensed spell pack
 
 Numeric overflow is represented by `None`; conversion and Morse domain failures have typed errors. Conversion covers the positional and bicameral scripts, with sentence, verse and apostrophe capitalization controls. The normalized count table and Friedman ratio expose exact integer results alongside floating-point statistics.
 
@@ -63,6 +64,7 @@ The shared suite, Rust extended suite and TextArt suite are tracked separately i
 | Morphology | Georgian noun forms, configurable stems and the curated verb paradigms | Checked execution and extended declension, segmentation, analysis and conjugation fixtures |
 | Lorem | Unsigned 64-bit seeds, finite requested counts and optional word list | Checked execution and repeatable output fixtures against the reference generator |
 | TextArt | Valid UTF-8, bundled font keys or titles, four alphabet metadata views and supported palette, gradient and homoglyph options | Sample Style scalar-separator contract, extended metadata/color fixtures and complete art rendering fixture suite |
+| Spell pack | Verified published ABSC schema-1 data and its corresponding alphabet | Checked parser and membership traversal, little-endian word contract, 520 independent membership checks and malformed-pack rejection |
 
 ## Native CLI
 
@@ -77,11 +79,12 @@ anbani-rattle call morse.encode 'ანბანი' mkhedruli
 anbani-rattle call nlp.word_tokenize 'გამარჯობა, მსოფლიო!'
 anbani-rattle call toolkit.frequency 'აბ ბ'
 anbani-rattle call numbers.letters 1846 classic
-anbani-rattle call numbers.letters 'ჩყმვ'
 anbani-rattle call phon.syllables 'სიტყვა'
 anbani-rattle call morph.decline 'ანა' --proper
 anbani-rattle call art.render 'ანბანი' 'Anbani Braille'
 printf '%s' 'ანბანი' | anbani-rattle call-stdin core.classify
+# With the verified optional spell-pack assets:
+anbani-rattle spell-check-pack "$(jq -r '.alphabet | join("")' spellcheck.meta.json)" სახლი ანბანი < spellcheck.bin
 ```
 
 The `call` commands produce one JSON result (including structured arrays and objects) and exit with status 2 on a domain error. `call-stdin` accepts all valid UTF-8 text, including embedded NULs and newlines. Conversion accepts `--verse` and `--no-verse` plus the sentence/apostrophe capitalization controls. Morse accepts an optional `mkhedruli` or `laz_latin` profile, and georgianisation accepts `fast`, `balanced` or `accurate`. Noun declension accepts explicit `--proper`, `--plural`, `--archaic` switches, their `--no-*` counterparts and `--stem=auto|whole|<oblique>`. For `art.render`, the text is the first CLI argument (or stdin) and the font key or title is the second. `art.html` accepts `--no-gradient` or `--gradient=<colors>`. The available operations are listed in `support.json`.
@@ -96,4 +99,4 @@ bazel test --define checked=off //...
 bazel run //anbani:anbani.dev -- --only PREFIX
 ```
 
-The development target shows unresolved proof goals. The support manifest records separate shared, extended Rust and TextArt suite coverage. The spell pack is a separate optional extension and requires its own format and verified data consumer. When letter numerals are included, the release check compares all 39,998 value/convention pairs against the Rust reference stream at the exact tagged source revision, and requires the same result from the archived CLI. Release builds require the ordinary checked library and whole-program verdict, the proved test harness, shared fixture conformance, a negative proof control, and a fresh external source consumer. The release includes the tested capabilities, source revision, compiler and binary digests, and proof evidence. The upstream [threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md) describes the trusted base and known limitations. The target is intended for research and trusted inputs.
+The development target shows unresolved proof goals. The support manifest records separate shared, extended Rust and TextArt suite coverage. The optional spell pack membership reader works on the published ABSC schema-1 pack `spell-ka-licensed-13fcea52fb01` with its strict smaller-target topological order. The separate `spell-pack.lock.json` identifies the approved assets. Verify them before passing the binary and metadata alphabet to `spell-check-pack`; the optional pack is distributed independently under its own source notices. `packages/py/tools/rattle_spell_conformance.py --pack <directory> --cli <executable>` checks the pinned pack and exercises native membership and malformed-input rejection. When letter numerals are included, the release check compares all 39,998 value/convention pairs against the Rust reference stream at the exact tagged source revision, and requires the same result from the archived CLI. Release builds require the ordinary checked library and whole-program verdict, the proved test harness, shared fixture conformance, a negative proof control, and a fresh external source consumer. The release includes the tested capabilities, source revision, compiler and binary digests, and proof evidence. The upstream [threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md) describes the trusted base and known limitations. The target is intended for research and trusted inputs.

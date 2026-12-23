@@ -1,0 +1,9 @@
+-- Little-endian words in the ABSC binary pack.
+from RattleGenerated.Prelude use List, None, Some, Option, ℕ, leb, length, cond, ◌+◌, ◌*◌
+from native.List use get_or
+
+abbrev pub read_word : List ℕ → ℕ → Option ℕ
+read_word bytes offset =
+    cond (leb (offset + 4) (length bytes))
+        (Some (get_or bytes offset 0 + 256 * get_or bytes (offset + 1) 0 +
+            65536 * get_or bytes (offset + 2) 0 + 16777216 * get_or bytes (offset + 3) 0)) None
