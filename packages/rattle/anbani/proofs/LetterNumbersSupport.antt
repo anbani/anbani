@@ -5,10 +5,10 @@ from RattleGenerated.Prelude use Bool, List, None, Some, [], cond, eqb, leb, ltb
 from Prim.Native.Nat use zero, suc
 from native.List use get_or, length, drop, take, length-reverse, length-drop, take-append-drop, drop_left
 from native.Nat use zero-add, mod-lt
-from std.List use reverse, reverse-append, reverse-cons, reverse-reverse, append-nil
+from std.List use reverse, reverse-append, reverse-cons, reverse-reverse, append-nil, append_assoc
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, refl, subst, sym, ◌∙◌
-from Rattle.core.specs.Text.Utf8 use AreScalars, IsScalar
+from Rattle.core.specs.Text.Utf8 use AreScalars, IsScalar, encode, encode_all
 use Rattle.anbani.specs.LetterNumbers as letters
 from Rattle.anbani.specs.LetterNumbersData use digits, four_hundred_u, ten_thousand
 from Rattle.anbani.specs.Letters use numerals
@@ -262,3 +262,11 @@ reverse-drop xs n bound =
         ap (λ i. drop i (reverse right ++ reverse left)) (sym right_len) ∙
         drop_left (reverse right) (reverse left) in
     ap reverse removed ∙ reverse-reverse left
+
+
+pub encode-append : (left right : List ℕ) →
+    encode_all (left ++ right) ≡ encode_all left ++ encode_all right
+encode-append [] _ = refl
+encode-append (c ∷ rest) right =
+    ap (λ bytes. encode c ++ bytes) (encode-append rest right) ∙
+    sym (append_assoc (encode c) (encode_all rest) (encode_all right))

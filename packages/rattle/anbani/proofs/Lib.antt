@@ -12,6 +12,9 @@ use Rattle.anbani.specs.Contractions as contractions
 use Rattle.anbani.specs.Preprocessing as preprocessing
 use Rattle.anbani.specs.Statistics as statistics
 use Rattle.anbani.specs.LetterNumbers as letter_model
+from Rattle.anbani.specs.LetterNumbersData use ten_thousand
+from RattleGenerated.Prelude use leb
+from Prim.Native.Nat use ◌/◌
 use Rattle.anbani.crate.proofs.LetterNumbersSupport as letter_proof
 from Rattle.anbani.crate.proofs.SharedSupport use last-model, lower-scalar, normalized-scalars, sum-add,
     sum-member, square-cap, pairs-cap
@@ -1641,3 +1644,32 @@ letter_numbers-roundtrip-returns known =
           | inl good ↦ grind (exact, good.in-Ok-from_letters.is, good.value-is, accepted.value-is)
         ]
     ]
+
+
+pub letter_numbers-to_letters-returns : needs.letter_numbers-to_letters-returns-goal
+letter_numbers-to_letters-returns known =
+    let number = known.args.number in
+    let alternate = known.args.convention.alternate in
+    let top = cond (leb 10000 number) [ ten_thousand ] [] in
+    let thousands = letter_model.digit_letter 3 (number / 1000 % 10) alternate in
+    let hundreds = letter_model.digit_letter 2 (number / 100 % 10) alternate in
+    let tens = letter_model.digit_letter 1 (number / 10 % 10) alternate in
+    let ones = letter_model.digit_letter 0 (number % 10) alternate in
+    let initial : known.if-number-ge10000.output ≡ encode_all top =
+        elim known.if-number-ge10000.branch [
+          | inl high ↦ grind (high.if-number-ge10000.is, high.push.ensures.value, high.output-is, known.new-output.ensures.value)
+          | inr low ↦ grind (low.if-number-ge10000.is, low.output-is, known.new-output.ensures.value)
+        ] in
+    let first = known.append_digit.ensures.value ∙ ap (λ bs. bs ++ encode_all thousands) initial ∙
+        sym (letter_proof.encode-append top thousands) in
+    let second = known.append_digit-2.ensures.value ∙ ap (λ bs. bs ++ encode_all hundreds) first ∙
+        sym (letter_proof.encode-append (top ++ thousands) hundreds) in
+    let third = known.append_digit-3.ensures.value ∙ ap (λ bs. bs ++ encode_all tens) second ∙
+        sym (letter_proof.encode-append (top ++ thousands ++ hundreds) tens) in
+    let fourth = known.append_digit-4.ensures.value ∙ ap (λ bs. bs ++ encode_all ones) third ∙
+        sym (letter_proof.encode-append (top ++ thousands ++ hundreds ++ tens) ones) in
+    let grouped = append_assoc (top ++ thousands ++ hundreds) tens ones ∙
+        append_assoc (top ++ thousands) hundreds (tens ++ ones) ∙
+        append_assoc top thousands (hundreds ++ (tens ++ ones)) in
+    let exact = fourth ∙ ap encode_all grouped in
+    grind (exact, known.if-number-eq0.is, known.if-number-gt19999.is)
