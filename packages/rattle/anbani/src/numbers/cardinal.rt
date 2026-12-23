@@ -351,7 +351,8 @@ pub(crate) fn parse_compact(s: &str, original: &str) -> Result<u64, Error> {
     }
     let (mut total, mut group, mut last_scale, mut at, mut seen) = (0u64, 0u64, u64::MAX, At::Start, false);
     let mut rest = s;
-    while !rest.is_empty() {
+    for _step in 0..s.len() {
+        if rest.is_empty() { break; }
         if let Some(r) = rest.strip_prefix('ი') {
             rest = r;
             continue;
@@ -359,15 +360,17 @@ pub(crate) fn parse_compact(s: &str, original: &str) -> Result<u64, Error> {
         let Some((tok, len)) = lex_one(rest) else {
             return bad("an unknown word");
         };
-        rest = &rest[len..];
+        if len == 0 { return bad("an unknown word"); }
+        let Some(next) = rest.get(len..) else { return bad("an unknown word"); };
+        rest = next;
         seen = true;
         match tok {
             Tok::Small(0) => return bad("ნული stands alone"),
-            Tok::Hundred(v) if at == At::Start && group == 0 => (group, at) = (v, At::Hundred),
-            Tok::Vigesimal(v) if matches!(at, At::Start | At::Hundred) => (group, at) = (group + v, At::Vigesimal),
-            Tok::Da if at == At::Vigesimal => at = At::Da,
-            Tok::Small(v) if matches!(at, At::Start | At::Hundred | At::Da) => (group, at) = (group + v, At::Small),
-            Tok::Scale(v) if at != At::Da && v < last_scale => {
+            Tok::Hundred(v) if matches!(at, At::Start) && group == 0 => (group, at) = (v, At::Hundred),
+            Tok::Vigesimal(v) if matches!(at, At::Start | At::Hundred) => (group, at) = (group.checked_add(v).ok_or_else(|| NumberError::OutOfRange { value: String::from(original), range: "..=10^18 - 1" })?, At::Vigesimal),
+            Tok::Da if matches!(at, At::Vigesimal) => at = At::Da,
+            Tok::Small(v) if matches!(at, At::Start | At::Hundred | At::Da) => (group, at) = (group.checked_add(v).ok_or_else(|| NumberError::OutOfRange { value: String::from(original), range: "..=10^18 - 1" })?, At::Small),
+            Tok::Scale(v) if !matches!(at, At::Da) && v < last_scale => {
                 let scaled = match group.max(1).checked_mul(v) {
                     Some(value) => value,
                     None => return bad("number outside the supported range"),
@@ -383,7 +386,7 @@ pub(crate) fn parse_compact(s: &str, original: &str) -> Result<u64, Error> {
             Tok::Hundred(_) | Tok::Vigesimal(_) | Tok::Small(_) => return bad("words out of order"),
         }
     }
-    if !seen || at == At::Da {
+    if !rest.is_empty() || !seen || matches!(at, At::Da) {
         return bad("incomplete number");
     }
     match total.checked_add(group) {

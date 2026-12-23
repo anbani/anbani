@@ -41,7 +41,8 @@ pub fn to_roman(n: i64) -> Result<String, Error>
     };
     let mut out = String::new();
     for &(value, symbol) in &ADDITIVE {
-        while rest >= value {
+        for _repeat in 0..3999 {
+            if rest < value { break; }
             rest -= value;
             out.push_str(symbol);
         }
@@ -65,7 +66,8 @@ pub fn from_roman(text: &str) -> Result<u16, Error>
     let mut rest = upper.as_str();
     let mut total: u16 = 0;
     for &(value, symbol) in &ADDITIVE {
-        while let Some(r) = rest.strip_prefix(symbol) {
+        for _repeat in 0..upper.len() {
+            let Some(r) = rest.strip_prefix(symbol) else { break; };
             rest = r;
             total = total.saturating_add(value);
         }

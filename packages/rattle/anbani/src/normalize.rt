@@ -79,7 +79,8 @@ pub fn normalize(text: &str, profile: Profile) -> String
     }
     let mut modern = String::new();
     let mut rest = output.as_str();
-    while !rest.is_empty() {
+    for _step in 0..output.len() {
+        if rest.is_empty() { break; }
         if let Some(suffix) = rest.strip_prefix("ოჳ") {
             modern.push('უ');
             rest = suffix;

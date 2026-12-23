@@ -138,10 +138,8 @@ impl Date {
         // 1 January 1 in the proleptic Gregorian calendar was Monday.
         let prior = self.year as u64 - 1;
         let mut days = prior * 365 + prior / 4 - prior / 100 + prior / 400;
-        let mut month = 1;
-        while month < self.month {
+        for month in 1..self.month {
             days += days_in_month(self.year, month) as u64;
-            month += 1;
         }
         ((days + self.day as u64 - 1) % 7) as usize
     }

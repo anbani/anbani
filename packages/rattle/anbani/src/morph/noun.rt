@@ -329,7 +329,7 @@ const EXT_VOWEL: Extension = [Some('ა'), Some('ი'), Some('ი'), Some('ა')
 #[derive(Drop)]
 struct Stems {
     sg: String,
-    gen: String,
+    genitive: String,
     adv: String,
     pl: String,
     class: NounClass,
@@ -357,7 +357,7 @@ fn stems(word: &str, opts: &NounOptions<'_>) -> Result<Stems, MorphError> {
             let oblique = genstem.clone().unwrap_or_else(|| cut.clone());
             let mut s = Stems {
                 sg: cut.clone(),
-                gen: oblique.clone(),
+                genitive: oblique.clone(),
                 adv: oblique.clone(),
                 pl: oblique,
                 class: NounClass::Consonant,
@@ -377,14 +377,14 @@ fn stems(word: &str, opts: &NounOptions<'_>) -> Result<Stems, MorphError> {
         'ა' => {
             let mut s = Stems {
                 sg: word.to_string(),
-                gen: cut.clone(),
+                genitive: cut.clone(),
                 adv: word.to_string(),
                 pl: cut,
                 class: NounClass::Truncating,
                 ext: EXT_DEFAULT,
             };
             if opts.proper {
-                s.gen = word.to_string();
+                s.genitive = word.to_string();
                 s.class = NounClass::VowelName;
                 s.ext = EXT_I_NAME;
             } else if let Some(g) = genstem {
@@ -396,21 +396,21 @@ fn stems(word: &str, opts: &NounOptions<'_>) -> Result<Stems, MorphError> {
                     s.pl.clone_from(&g);
                     s.class = NounClass::Truncating;
                 }
-                s.gen = g;
+                s.genitive = g;
             }
             s
         }
         'ე' => {
             let mut s = Stems {
                 sg: word.to_string(),
-                gen: cut,
+                genitive: cut,
                 adv: word.to_string(),
                 pl: word.to_string(),
                 class: NounClass::Truncating,
                 ext,
             };
             if opts.proper {
-                s.gen = word.to_string();
+                s.genitive = word.to_string();
                 s.class = NounClass::VowelName;
             }
             if let Some(g) = genstem {
@@ -420,14 +420,14 @@ fn stems(word: &str, opts: &NounOptions<'_>) -> Result<Stems, MorphError> {
                     s.class = NounClass::Truncating;
                     s.ext = EXT_VOWEL;
                 }
-                s.gen.clone_from(&g);
+                s.genitive.clone_from(&g);
                 s.pl = g;
             }
             s
         }
         'ო' | 'უ' => Stems {
             sg: word.to_string(),
-            gen: word.to_string(),
+            genitive: word.to_string(),
             adv: word.to_string(),
             pl: word.to_string(),
             class: if opts.proper { NounClass::NonTruncatingName } else { NounClass::NonTruncating },
@@ -477,7 +477,7 @@ pub fn decline(term: &str, opts: &NounOptions<'_>) -> Result<Declension, MorphEr
     let mut singular = Vec::new();
     for c in 0..7 {
         let stem = match c {
-            3 | 4 => &s.gen,
+            3 | 4 => &s.genitive,
             5 => &s.adv,
             _ => &s.sg,
         };
