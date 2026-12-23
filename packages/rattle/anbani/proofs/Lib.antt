@@ -1,5 +1,5 @@
-from RattleGenerated.Prelude use ThisTarget, bit_or, true, false
-from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use ThisTarget, Bool, bit_or, true, false, eqb, ◌&&◌
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 use Rattle.anbani.crate.needs {𝓁} as needs
@@ -12,13 +12,15 @@ from Rattle.core.specs.Lemmas.Text.Characters use characters_back, has_its_chara
 from Rattle.core.specs.Text.Utf8 use IsUtf8, AreScalars
 from Rattle.core.specs.Lemmas.Text.Utf8 use utf8_after
 from Rattle.core.specs.Lemmas.Text.Str use test_out
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_at
 from std.List use append-nil, append_assoc, ◌++◌, ◌∷◌
-from Rattle.anbani.specs.AlphabetData use tables
-from Rattle.anbani.crate.contracts {𝓁} use generated-alphabet-TABLES-value
+from Rattle.anbani.specs.AlphabetData use tables, keys
+from Rattle.anbani.specs.Abbreviations use abbreviations
+from Rattle.anbani.crate.contracts {𝓁} use generated-alphabet-TABLES-value, generated-alphabet-KEYS-value
 from Rattle.core.contracts {𝓁} use str-RefStr-Value as Text
 from Rattle.core.specs.Text.Utf8 use encode
 from native.List use get_or, get_elem?, get_elem?-eq-get_or, get_or-map, get_or-map_of_lt,
-    get_or-eq_default, length, length-map, drop-take, lengths, elements
+    get_or-eq_default, length, length-map, drop, drop-take, map-drop, lengths, elements, length-append
 from std.List use List, map, []
 from std.Option use some
 from std.Logic use inl, inr
@@ -279,26 +281,6 @@ bicameral-characters-loop-character-preserved known =
         ap (λ rest. output ++ (c ∷ rest)) remaining ∙
         ap (λ chars. output ++ chars) (sym same) ∙ known.loop-character.invariant.1)
 
-pub bicameral-sentence_at-returns-in-Some : needs.bicameral-sentence_at-returns-in-Some-goal
-bicameral-sentence_at-returns-in-Some known =
-    grind (get_elem?-eq-get_or known.args.cs.now 0, get_elem?-eq-get_or known.args.abbr.now false)
-
-pub bicameral-sentence_at-returns-in-Some-2 : needs.bicameral-sentence_at-returns-in-Some-2-goal
-bicameral-sentence_at-returns-in-Some-2 known =
-    grind (get_elem?-eq-get_or known.args.cs.now 0, get_elem?-eq-get_or known.args.abbr.now false)
-
-pub bicameral-sentence_at-returns-in-Some-3 : needs.bicameral-sentence_at-returns-in-Some-3-goal
-bicameral-sentence_at-returns-in-Some-3 known =
-    grind (get_elem?-eq-get_or known.args.cs.now 0, get_elem?-eq-get_or known.args.abbr.now false)
-
-pub bicameral-sentence_at-returns-in-Some-4 : needs.bicameral-sentence_at-returns-in-Some-4-goal
-bicameral-sentence_at-returns-in-Some-4 known =
-    grind (get_elem?-eq-get_or known.args.cs.now 0, get_elem?-eq-get_or known.args.abbr.now false)
-
-pub bicameral-sentence_at-returns : needs.bicameral-sentence_at-returns-goal
-bicameral-sentence_at-returns known =
-    grind (get_elem?-eq-get_or known.args.cs.now 0, get_elem?-eq-get_or known.args.abbr.now false)
-
 pub bicameral-abbreviation_at-returns-then-is_georgian : needs.bicameral-abbreviation_at-returns-then-is_georgian-goal
 bicameral-abbreviation_at-returns-then-is_georgian known =
     grind (get_elem?-eq-get_or known.args.cs.now 0)
@@ -337,3 +319,156 @@ convert-interpret-returns known chars encoded =
         let proof = way.convert_to.ensures.value (characters_of folded) (grind encoded_folded) in
         grind (classification, way.convert_unicameral-folded.ensures.value chars encoded, proof)
     ]
+
+keys-model : map (λ (key : Text). key.now) generated-alphabet-KEYS-value ≡ keys
+keys-model = refl
+
+key-suffix : (index : ℕ) (value : Text) →
+    get_elem? generated-alphabet-KEYS-value index ≡ some value →
+    drop index keys ≡ value.now ∷ drop (suc index) keys
+key-suffix index value picked =
+    let raw = generated-alphabet-KEYS-value in
+    let view = λ (it : Text). it.now in
+    ap (drop index) (sym keys-model) ∙ sym (map-drop view index raw) ∙
+    ap (map view) (drop_at raw index picked) ∙
+    ap (λ tail. value.now ∷ tail) (map-drop view (suc index) raw ∙ ap (drop (suc index)) keys-model)
+
+pub convert-table_index-returns-then-eq : needs.convert-table_index-returns-then-eq-goal
+convert-table_index-returns-then-eq known =
+    let suffix = key-suffix known.loop-index.index known.element-value.value known.element-value.is in
+    grind suffix
+
+pub convert-table_index-loop-index-preserved : needs.convert-table_index-loop-index-preserved-goal
+convert-table_index-loop-index-preserved known =
+    let suffix = key-suffix known.loop-index.index known.element-value.value known.element-value.is in
+    grind suffix
+
+pub bicameral-abbreviation_stops-loop-entry-preserved : needs.bicameral-abbreviation_stops-loop-entry-preserved-goal
+bicameral-abbreviation_stops-loop-entry-preserved known =
+    let bytes = known.in-Some.field-0.now.0.now in
+    let lower = known.args.lower in
+    let encoded = has_its_characters bytes (test_out bytes grind) in
+    let folded = known.convert_unicameral-converted.ensures.value (characters_of bytes) encoded in
+    let made : known.characters.result ≡ alphabet.convert_chars 1 lower (characters_of bytes) = grind folded in
+    let row = (alphabet.convert_chars 1 lower (characters_of bytes), known.in-Some.field-0.now.1) in
+    let next = bicameral.converted_keys lower (map (λ entry. (entry.0.now, entry.1)) known.borrow-next.new) in
+    let before = bicameral.converted_keys lower (map (λ entry. (entry.0.now, entry.1)) known.loop-entry.entry-iterator) in
+    let same : before ≡ row ∷ next = grind in
+    let pushed : known.borrow-push.new ≡ known.loop-entry.keys ++ [ row ] = grind made in
+    ap (λ prefix. prefix ++ next) pushed ∙ append_assoc known.loop-entry.keys [ row ] next ∙
+        ap (λ rest. known.loop-entry.keys ++ rest) (sym same) ∙ known.loop-entry.invariant
+
+pub bicameral-abbreviation_stops-loop-i-init : needs.bicameral-abbreviation_stops-loop-i-init-goal
+bicameral-abbreviation_stops-loop-i-init known =
+    let keys_same : known.loop-entry.keys ≡ bicameral.converted_keys known.args.lower abbreviations =
+        grind (append-nil known.loop-entry.keys) in
+    grind keys_same
+
+pub bicameral-abbreviation_stops-loop-i-preserved : needs.bicameral-abbreviation_stops-loop-i-preserved-goal
+bicameral-abbreviation_stops-loop-i-preserved known =
+    let cs = known.args.cs.now in
+    let index = known.loop-i.i in
+    let keys = known.loop-entry.keys in
+    let hit = known.if-cs-eq46.hit in
+    let count = length cs - (index + 1) in
+    let fuel : length cs - index ≡ suc count = omega in
+    let expected : hit ≡ (eqb (get_or cs index 0) 46 && bicameral.key_hit_in cs index keys) =
+        grind (get_elem?-eq-get_or cs 0 {n = index}) in
+    let tail = bicameral.mask_from_keys count cs (index + 1) keys in
+    let remaining : bicameral.mask_from_keys (length cs - index) cs index keys ≡ hit ∷ tail =
+        ap (λ n. bicameral.mask_from_keys n cs index keys) fuel ∙ ap (λ value. value ∷ tail) (sym expected) in
+    let mask = known.loop-i.mask in
+    let same = ap (λ prefix. prefix ++ tail) known.push-2.ensures.value ∙
+        append_assoc mask [ hit ] tail ∙ ap (λ rest. mask ++ rest) (sym remaining) ∙ known.loop-i.invariant.2 in
+    grind (same, length-append mask [ hit ])
+
+pub bicameral-abbreviation_stops-returns : needs.bicameral-abbreviation_stops-returns-goal
+bicameral-abbreviation_stops-returns known =
+    let fuel : length known.args.cs.now - known.loop-i.i ≡ 0 = omega in
+    grind (fuel, append-nil known.loop-i.mask)
+
+sentence-done : (fuel : ℕ) (cs : List ℕ) (abbr : List Bool) (i lower upper : ℕ) →
+    length cs ≤ i → bicameral.sentence_caps_from fuel cs abbr i lower upper ≡ cs
+sentence-done zero _ _ _ _ _ _ = refl
+sentence-done (suc _) _ _ _ _ _ ended = grind only ended
+
+pub bicameral-sentence_capitals-loop-_step-preserved : needs.bicameral-sentence_capitals-loop-_step-preserved-goal
+bicameral-sentence_capitals-loop-_step-preserved known =
+    let cs = known.loop-_step.cs in
+    let i = known.loop-_step.i in
+    let step = known.loop-_step._step in
+    let lower = known.args.lower in
+    let upper = known.args.upper in
+    let abbr = known.args.abbr.now in
+    let fuel = length known.args.cs.old - (step + 1) in
+    let count : length known.args.cs.old - step ≡ suc fuel = omega in
+    let next : bicameral.sentence_caps_from (suc fuel) cs abbr i lower upper ≡
+        bicameral.sentence_caps_from fuel known.if-i-len.cs abbr known.if-i-len.i lower upper =
+        elim known.if-i-len.branch [
+          | inl way ↦ grind
+          | inr way ↦ grind (sentence-done (suc fuel) cs abbr i lower upper grind,
+                               sentence-done fuel cs abbr i lower upper grind)
+        ] in
+    let same = sym next ∙ sym (ap (λ n. bicameral.sentence_caps_from n cs abbr i lower upper) count) ∙
+        known.loop-_step.invariant in
+    grind same
+
+pub bicameral-verse_capitals-loop-i-preserved : needs.bicameral-verse_capitals-loop-i-preserved-goal
+bicameral-verse_capitals-loop-i-preserved known =
+    let cs = known.loop-i.cs in
+    let i = known.loop-i.i in
+    let lower = known.args.lower in
+    let upper = known.args.upper in
+    let fuel = length known.args.cs.old - (i + 1) in
+    let count : length known.args.cs.old - i ≡ suc fuel = omega in
+    let next : bicameral.verse_caps_from (suc fuel) cs i lower upper ≡
+        bicameral.verse_caps_from fuel known.after-if-i-eq0.cs (i + 1) lower upper =
+        grind (get_elem?-eq-get_or cs 0 {n = i - 1}) in
+    let same = sym next ∙ sym (ap (λ n. bicameral.verse_caps_from n cs i lower upper) count) ∙
+        known.loop-i.invariant in
+    grind same
+
+finish-done : (fuel lower upper : ℕ) (apostrophe : Bool) (cs : List ℕ) (i : ℕ) →
+    length cs ≤ i → bicameral.finish_from fuel lower upper apostrophe cs i ≡ []
+finish-done zero _ _ _ _ _ _ = refl
+finish-done (suc _) _ _ _ _ _ ended = grind only ended
+
+pub bicameral-render-loop-_step-preserved : needs.bicameral-render-loop-_step-preserved-goal
+bicameral-render-loop-_step-preserved known =
+    let cs = known.args.cs.now in
+    let i = known.loop-_step.i in
+    let output = known.loop-_step.output in
+    let lower = known.args.lower in
+    let upper = known.args.upper in
+    let apostrophe = known.args.apostrophe in
+    let step = known.loop-_step._step in
+    let fuel = length cs - (step + 1) in
+    let count : length cs - step ≡ suc fuel = omega in
+    let before = bicameral.finish_from (suc fuel) lower upper apostrophe cs i in
+    let after = bicameral.finish_from fuel lower upper apostrophe cs known.if-i-len.i in
+    let next : known.if-i-len.output ++ after ≡ output ++ before =
+        elim known.if-i-len.branch [
+          | inr way ↦ grind (finish-done (suc fuel) lower upper apostrophe cs i grind,
+                               finish-done fuel lower upper apostrophe cs i grind)
+          | inl way ↦
+            elim way.after-if-apostrophe.branch [
+              | inl marked ↦
+                let letter = alphabet.letter lower upper way.element-cs.value in
+                let rest = bicameral.finish_from fuel lower upper apostrophe cs (i + 2) in
+                grind (get_elem?-eq-get_or cs 0 {n = i}, get_elem?-eq-get_or cs 0 {n = i + 1},
+                    append_assoc output letter rest)
+              | inr plain ↦
+                let letter = encode way.element-cs.value in
+                let rest = bicameral.finish_from fuel lower upper apostrophe cs (i + 1) in
+                grind (get_elem?-eq-get_or cs 0 {n = i}, get_elem?-eq-get_or cs 0 {n = i + 1},
+                    append_assoc output letter rest)
+            ]
+        ] in
+    let same = next ∙ ap (λ tail. output ++ tail)
+        (sym (ap (λ n. bicameral.finish_from n lower upper apostrophe cs i) count)) ∙ known.loop-_step.invariant.2 in
+    grind same
+
+pub bicameral-render-returns : needs.bicameral-render-returns-goal
+bicameral-render-returns known =
+    let fuel : length known.args.cs.now - known.loop-_step._step ≡ 0 = omega in
+    grind (fuel, append-nil known.loop-_step.output)

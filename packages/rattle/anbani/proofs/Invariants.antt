@@ -155,7 +155,7 @@ abbrev pub bicameral-render : bicameral-render-given
 bicameral-render = record {
     loop-_step = λ now.
         (now._step ≤ now.i) × (now.i ≤ length now.args.cs.now) ×
-        (now.output ++ bicameral.finish now.args.lower now.args.upper now.args.apostrophe
-            (drop now.i now.args.cs.now) ≡
+        (now.output ++ bicameral.finish_from (length now.args.cs.now - now._step)
+            now.args.lower now.args.upper now.args.apostrophe now.args.cs.now now.i ≡
             bicameral.finish now.args.lower now.args.upper now.args.apostrophe now.args.cs.now);
 }

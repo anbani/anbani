@@ -171,13 +171,17 @@ verse_caps_from (suc fuel) cs i lower upper =
           ]) cs
       in verse_caps_from fuel edited (i + 1) lower upper
 
+abbrev pub finish_from : ℕ → ℕ → ℕ → Bool → List ℕ → ℕ → List ℕ
+finish_from zero _ _ _ _ _ = []
+finish_from (suc fuel) lower upper apostrophe cs i =
+    cond (ltb i (length cs))
+      (let c = get_or cs i 0 in
+       cond (apostrophe && georgian c && ltb (i + 1) (length cs) && eqb (get_or cs (i + 1) 0) 39)
+         (alphabet.letter lower upper c ++ finish_from fuel lower upper apostrophe cs (i + 2))
+         (utf8 c ++ finish_from fuel lower upper apostrophe cs (i + 1))) []
+
 abbrev pub finish : ℕ → ℕ → Bool → List ℕ → List ℕ
-finish _ _ _ [] = []
-finish _ _ _ (c ∷ []) = utf8 c
-finish lower upper apostrophe (c ∷ next ∷ rest) =
-    cond (apostrophe && georgian c && eqb next 39)
-      (alphabet.letter lower upper c ++ finish lower upper apostrophe rest)
-      (utf8 c ++ finish lower upper apostrophe (next ∷ rest))
+finish lower upper apostrophe cs = finish_from (length cs) lower upper apostrophe cs 0
 
 abbrev pub convert : List ℕ → ℕ → ℕ → ℕ → Bool → Bool → Bool → List ℕ
 convert text source upper lower sentence apostrophe verse =
