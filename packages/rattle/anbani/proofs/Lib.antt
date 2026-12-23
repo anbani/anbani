@@ -11,6 +11,8 @@ use Rattle.anbani.specs.Morse as morse
 use Rattle.anbani.specs.Contractions as contractions
 use Rattle.anbani.specs.Preprocessing as preprocessing
 use Rattle.anbani.specs.Statistics as statistics
+use Rattle.anbani.specs.LetterNumbers as letter_model
+use Rattle.anbani.crate.proofs.LetterNumbersSupport as letter_proof
 from Rattle.anbani.crate.proofs.SharedSupport use last-model, lower-scalar, normalized-scalars, sum-add,
     sum-member, square-cap, pairs-cap
 from Rattle.anbani.specs.MorseData use digits, direct, laz, laz_reverse, escape, word
@@ -21,10 +23,10 @@ from Rattle.core.specs.Lemmas.Text.Characters use characters_back, has_its_chara
 from Rattle.core.specs.Text.Utf8 use IsUtf8, IsScalar, AreScalars, IsLast, encode_all
 from Rattle.core.specs.Lemmas.Text.Utf8 use utf8_after, encode_length
 from Rattle.core.specs.Lemmas.Text.Str use test_out
-from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_at
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_at, at_reverse
 from RattleLanguage.Target use address_space
 from native.Nat use mod-eq_of_lt, mul-le-mul_left
-from std.List use append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.List use append-nil, append_assoc, reverse, ◌++◌, ◌∷◌
 from Rattle.anbani.specs.AlphabetData use tables, keys
 from Rattle.anbani.specs.Abbreviations use abbreviations
 from Rattle.anbani.crate.contracts {𝓁} use generated-alphabet-TABLES-value, generated-alphabet-KEYS-value
@@ -1556,3 +1558,86 @@ nlp-contractions-replace_all-loop-_step-preserved-2 known =
     let sizes = ap length first.1 ∙ length-append (encode c) after in
     let shorter : length suffix < length before = omega (sizes, encode_length c, ap length known.as_str-rest.ensures.value) in
     (omega (known.loop-_step.invariant.0, shorter, advance), moved ∙ sequence)
+
+
+pub letter_numbers-append_digit-returns-then-digit-eq0 : needs.letter_numbers-append_digit-returns-then-digit-eq0-goal
+letter_numbers-append_digit-returns-then-digit-eq0 known =
+    grind (known.if-digit-eq0.is, append-nil known.args.output.old)
+
+pub letter_numbers-trim_front-returns-then-not-trim_space-clause-unnamed-2 : needs.letter_numbers-trim_front-returns-then-not-trim_space-clause-unnamed-2-goal
+letter_numbers-trim_front-returns-then-not-trim_space-clause-unnamed-2 known =
+    let cs = known.args.chars.now in
+    let index = known.loop-index.index in
+    let shape = drop_at cs index known.element-chars.is in
+    let stopped : letter_model.trim_front (drop index cs) ≡ drop index cs =
+        grind only (shape, known.trim_space.ensures.value, known.if-not-trim_space.is) in
+    sym stopped ∙ known.loop-index.invariant
+
+pub letter_numbers-trim_front-loop-index-preserved : needs.letter_numbers-trim_front-loop-index-preserved-goal
+letter_numbers-trim_front-loop-index-preserved known =
+    let cs = known.args.chars.now in
+    let index = known.loop-index.index in
+    let shape = drop_at cs index known.element-chars.is in
+    let later : letter_model.trim_front (drop (suc index) cs) ≡ letter_model.trim_front (drop index cs) =
+        grind only (shape, known.trim_space.ensures.value, known.if-not-trim_space.is) in
+    let wrap : (index + 1) % address_space known.target ≡ index + 1 =
+        mod-eq_of_lt (omega only (known.loop-index-test.is, known.len.range)) in
+    let advance : index + 1 ≡ suc index = omega in
+    ap (λ i. letter_model.trim_front (drop i cs)) (wrap ∙ advance) ∙ later ∙ known.loop-index.invariant
+
+pub letter_numbers-trim_back-returns-then-not-trim_space-clause-unnamed-2 : needs.letter_numbers-trim_back-returns-then-not-trim_space-clause-unnamed-2-goal
+letter_numbers-trim_back-returns-then-not-trim_space-clause-unnamed-2 known =
+    let cs = known.args.chars.now in
+    let offset = known.loop-offset.offset in
+    let index = known.index.result in
+    let picked = at_reverse cs offset index (omega (known.loop-offset.invariant.0, known.index.is, known.loop-offset-test.is)) ∙ known.element-chars.is in
+    let shape = drop_at (reverse cs) offset picked in
+    let stopped : letter_model.trim_front (drop offset (reverse cs)) ≡ drop offset (reverse cs) =
+        grind only (shape, known.trim_space.ensures.value, known.if-not-trim_space.is) in
+    let bound : offset ≤ length cs = omega (known.loop-offset.invariant.0, known.loop-offset-test.is) in
+    let end : index + 1 ≡ length cs - offset = omega (known.loop-offset.invariant.0, known.index.is, known.loop-offset-test.is) in
+    ap (λ i. take i cs) end ∙ sym (letter_proof.reverse-drop cs offset bound) ∙
+        ap reverse (sym stopped ∙ known.loop-offset.invariant.1)
+
+pub letter_numbers-trim_back-loop-offset-preserved : needs.letter_numbers-trim_back-loop-offset-preserved-goal
+letter_numbers-trim_back-loop-offset-preserved known =
+    let cs = known.args.chars.now in
+    let offset = known.loop-offset.offset in
+    let index = known.index.result in
+    let picked = at_reverse cs offset index (omega (known.loop-offset.invariant.0, known.index.is, known.loop-offset-test.is)) ∙ known.element-chars.is in
+    let shape = drop_at (reverse cs) offset picked in
+    let later : letter_model.trim_front (drop (suc offset) (reverse cs)) ≡ letter_model.trim_front (drop offset (reverse cs)) =
+        grind only (shape, known.trim_space.ensures.value, known.if-not-trim_space.is) in
+    let wrap : (offset + 1) % address_space known.target ≡ offset + 1 =
+        mod-eq_of_lt (omega only (known.loop-offset-test.is, known.len-length.range)) in
+    let advance : offset + 1 ≡ suc offset = omega in
+    (known.loop-offset.invariant.0,
+      ap (λ i. letter_model.trim_front (drop i (reverse cs))) (wrap ∙ advance) ∙ later ∙ known.loop-offset.invariant.1)
+
+pub letter_numbers-from_letters-returns : needs.letter_numbers-from_letters-returns-goal
+letter_numbers-from_letters-returns known chars encoded =
+    let model = ap characters_of encoded.1 ∙ characters_back chars encoded.0 in
+    let leading : known.index-remaining.result.now ≡ letter_model.trim_front chars =
+        grind (model, known.trim_front-start.ensures, known.index-remaining.ensures.value) in
+    let trimmed : known.index.result.now ≡ letter_model.trim chars =
+        grind (leading, known.trim_back-end.ensures, known.index.ensures.value) in
+    known.read_chars.ensures.value ∙ ap letter_model.decode_chars trimmed
+
+pub letter_numbers-roundtrip-returns : needs.letter_numbers-roundtrip-returns-goal
+letter_numbers-roundtrip-returns known =
+    let number = known.args.number in
+    let alternate = known.args.convention.alternate in
+    let chars = letter_model.encode_chars number alternate in
+    let encoded : letter_model.encode number alternate ≡ some (encode_all chars) = grind known.requires in
+    elim known.match-to_letters.branch [
+      | inr rejected ↦ absurd (grind (encoded, known.to_letters.ensures.value, rejected.in-Err-to_letters.is))
+      | inl accepted ↦
+        let bytes : accepted.as_str.result.now ≡ encode_all chars =
+            grind (encoded, known.to_letters.ensures.value, accepted.in-Ok.is, accepted.as_str.ensures.value) in
+        let decoded = accepted.from_letters.ensures.value chars (letter_proof.encoded-scalars number alternate, bytes) in
+        let exact = decoded ∙ letter_proof.round-trip number alternate known.requires.0 known.requires.1 in
+        elim accepted.match-from_letters.branch [
+          | inr rejected ↦ absurd (grind (exact, rejected.in-Err.is))
+          | inl good ↦ grind (exact, good.in-Ok-from_letters.is, good.value-is, accepted.value-is)
+        ]
+    ]

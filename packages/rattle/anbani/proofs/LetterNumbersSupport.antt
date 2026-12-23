@@ -5,7 +5,7 @@ from RattleGenerated.Prelude use Bool, List, None, Some, [], cond, eqb, leb, ltb
 from Prim.Native.Nat use zero, suc
 from native.List use get_or, length, drop, take, length-reverse, length-drop, take-append-drop, drop_left
 from native.Nat use zero-add, mod-lt
-from std.List use reverse, reverse-append, reverse-cons, reverse-reverse
+from std.List use reverse, reverse-append, reverse-cons, reverse-reverse, append-nil
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, refl, subst, sym, ◌∙◌
 from Rattle.core.specs.Text.Utf8 use AreScalars, IsScalar
@@ -144,6 +144,7 @@ thousands n alt = letters.digit_letter 3 (n / 1000 % 10) alt ++ hundreds n alt
 read-ones : (n : ℕ) (alt : Bool) (prev : ℕ) → 0 < prev → letters.read_from prev (ones n alt) ≡ Some (n % 10)
 read-ones n alt prev descending =
     let same : n % 10 * scale 0 + 0 ≡ n % 10 = omega in
+    ap (letters.read_from prev) (sym (append-nil (ones n alt))) ∙
     read-digit 0 (n % 10) alt prev [] 0 omega (mod-lt n omega) descending refl refl ∙
     ap Some same
 

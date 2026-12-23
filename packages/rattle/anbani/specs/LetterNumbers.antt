@@ -32,10 +32,10 @@ digit_letter place digit alternate =
 abbrev pub encode_chars : ℕ → Bool → List ℕ
 encode_chars n alternate =
     (cond (leb 10000 n) [ ten_thousand ] []) ++
-    digit_letter 3 (n / 1000 % 10) alternate ++
-    digit_letter 2 (n / 100 % 10) alternate ++
-    digit_letter 1 (n / 10 % 10) alternate ++
-    digit_letter 0 (n % 10) alternate
+    (digit_letter 3 (n / 1000 % 10) alternate ++
+    (digit_letter 2 (n / 100 % 10) alternate ++
+    (digit_letter 1 (n / 10 % 10) alternate ++
+    digit_letter 0 (n % 10) alternate)))
 
 abbrev pub encode : ℕ → Bool → Option (List ℕ)
 encode n alternate =
