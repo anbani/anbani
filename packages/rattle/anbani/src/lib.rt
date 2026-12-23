@@ -10,7 +10,7 @@ pub mod nlp;
 pub mod statistics;
 pub mod script;
 
-pub const VERSION: &str = "4.0.0-alpha.1";
+pub const VERSION: &str = "4.0.0";
 pub use script::classify;
 pub use convert::{convert, convert_with, interpret};
 pub use numerals::numeric_value;

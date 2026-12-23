@@ -1,6 +1,6 @@
 # Anbani for Rattle
 
-Native Rattle source library and standalone CLI for Georgian scripts. The initial supported target is Linux x86-64-v3; the capability manifest records the current preview surface.
+Native Rattle source library and standalone CLI for Georgian scripts. The supported target is Linux x86-64-v3. The capability manifest records the complete shared operation surface.
 
 `toolchain.lock.json` pins the compiler source and its build tools. The `rattle-toolchain` GitHub Actions workflow bootstraps the compiler in stages, compares the two final optimized builds, and checks the compiler on a clean runner with upstream examples and an external Rattle consumer. The stage-one checkpoint can resume the pinned upstream work after a bounded job timeout.
 
