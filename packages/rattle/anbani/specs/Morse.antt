@@ -5,18 +5,13 @@ from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb,
     not, take, true, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌/◌, ◌||◌, ◌∷◌
 from Rattle.core.specs.Text.Utf8 use encode as utf8, encode_all
-from Rattle.core.specs.Text.Characters use characters_of, first_character
+from Rattle.core.specs.Text.Characters use first_character
 from Rattle.core.specs.Traits.Cmp use text_eq
 from Rattle.anbani.specs.MorseData use digits, direct, escape, laz, laz_reverse, word
 from native.List use get_or
 
 abbrev pub same : List ℕ → List ℕ → Bool
 same = text_eq
-
-abbrev pub prefix : List ℕ → List ℕ → Bool
-prefix [] _ = true
-prefix (_ ∷ _) [] = false
-prefix (a ∷ tail_a) (b ∷ tail_b) = eqb a b && prefix tail_a tail_b
 
 abbrev pub code_in : ℕ → List (ℕ × List ℕ) → Option (List ℕ)
 code_in _ [] = None
@@ -40,21 +35,10 @@ tokens_of c =
         | None ↦ escape ∷ decimal 7 c
       ])
 
-abbrev pub laz_first : List ℕ → List (List ℕ × ℕ) → Option (ℕ × List ℕ)
-laz_first _ [] = None
-laz_first characters (entry ∷ rest) =
-    let spelling = characters_of entry.0 in
-    cond (prefix spelling characters) (Some (entry.1, drop (length spelling) characters))
-        (laz_first characters rest)
-
-abbrev pub encode_tokens : ℕ → Bool → List ℕ → List (List ℕ)
-encode_tokens zero _ _ = []
-encode_tokens (suc _) _ [] = []
-encode_tokens (suc fuel) latin (c ∷ rest) =
-    elim (cond latin (laz_first (c ∷ rest) laz) None) [
-      Some hit ↦ tokens_of hit.0 ++ encode_tokens fuel latin hit.1
-      | None ↦ tokens_of c ++ encode_tokens fuel latin rest
-    ]
+-- Scalar token sequence for the Mkhedruli round-trip theorem.
+abbrev pub scalar_tokens : List ℕ → List (List ℕ)
+scalar_tokens [] = []
+scalar_tokens (c ∷ rest) = tokens_of c ++ scalar_tokens rest
 
 abbrev pub join : List (List ℕ) → List ℕ
 join [] = []
@@ -135,9 +119,6 @@ decoded_letter latin c =
       | None ↦ utf8 c
     ]
 
-abbrev pub decoded_characters : Bool → ℕ → List ℕ
-decoded_characters latin c = characters_of (decoded_letter latin c)
-
 abbrev pub prepend : List ℕ → Option (List ℕ) → Option (List ℕ)
 prepend bytes None = None
 prepend bytes (Some rest) = Some (bytes ++ rest)
@@ -176,17 +157,3 @@ decode_chars latin characters =
 abbrev pub decode : Bool → List ℕ → Option (List ℕ)
 decode latin characters =
     decode_chars latin characters
-
--- Laz Latin canonicalization: longest spellings use the single canonical
--- reverse spelling. Other Unicode characters survive through escape tokens.
-abbrev pub canonical_laz : ℕ → List ℕ → List ℕ
-canonical_laz zero _ = []
-canonical_laz (suc _) [] = []
-canonical_laz (suc fuel) (c ∷ rest) =
-    elim (laz_first (c ∷ rest) laz) [
-      Some hit ↦ decoded_characters true hit.0 ++ canonical_laz fuel hit.1
-      | None ↦ elim (code_in c direct) [
-        Some _ ↦ decoded_characters true c ++ canonical_laz fuel rest
-        | None ↦ c ∷ canonical_laz fuel rest
-      ]
-    ]

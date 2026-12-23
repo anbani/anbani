@@ -9,12 +9,12 @@ from Rattle.core.specs.Text.Utf8 use AreScalars, IsScalar, byte_at, encode, enco
 from Rattle.core.specs.Text.Characters use characters_of, first_character
 from Rattle.core.specs.Lemmas.Text.Characters use characters_back
 from Rattle.core.specs.Lemmas.Text.Utf8 use encode_ascii, encode_length
-from native.List use get_or, length-append, drop_left, take-append_of_le
+from native.List use get_or, length-append, drop_left, take-append_of_le, drop-drop
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_at
 from native.List use get_elem?
 from std.Option use some
 from std.List use append_assoc, append-nil
-from std.Logic use inl, inr, ◌⊎◌
+from std.Logic use inl, inr, ◌⊎◌, ◌↔◌
 from std.Path use ap, subst, sym, ◌∙◌
 from RattleGenerated.Prelude use Option, drop, take
 from native.Nat use div-add-mod', mod-lt, zero-add
@@ -249,14 +249,17 @@ token-signals c =
         ] refl
     ]
 
-pub encoding-signals : (cs : List ℕ) → signals (morse.encode_tokens (length cs) false cs) ≡ true
+pub encoding-signals : (cs : List ℕ) → signals (morse.scalar_tokens cs) ≡ true
 encoding-signals [] = refl
 encoding-signals (c ∷ rest) =
-    signal-concat (morse.tokens_of c) (morse.encode_tokens (length rest) false rest)
+    signal-concat (morse.tokens_of c) (morse.scalar_tokens rest)
         (token-signals c) (encoding-signals rest)
 
 scalar-valid : (c : ℕ) → IsScalar c → morse.scalar_valid c ≡ true
 scalar-valid c scalar = elim scalar [ inl below ↦ grind only below | inr above ↦ grind only above ]
+
+pub scalar-test : (c : ℕ) → (morse.scalar_valid c ≡ true) ↔ IsScalar c
+scalar-test c = (λ valid. grind only valid, scalar-valid c)
 
 scalar-fits : (c : ℕ) → IsScalar c → DecimalFits 7 c
 scalar-fits c scalar = elim scalar [ inl below ↦ omega only below | inr above ↦ omega only above ]
@@ -291,11 +294,11 @@ code-step fuel c tail scalar =
     ]
 
 pub decode-encoding : (fuel : ℕ) (cs : List ℕ) → length cs ≤ fuel → AreScalars cs →
-    morse.decode_tokens fuel false (morse.encode_tokens (length cs) false cs) ≡ Some (encode_all cs)
+    morse.decode_tokens fuel false (morse.scalar_tokens cs) ≡ Some (encode_all cs)
 decode-encoding _ [] _ _ = refl
 decode-encoding zero (c ∷ rest) fits _ = absurd (omega only fits)
 decode-encoding (suc fuel) (c ∷ rest) fits scalars =
-    let tail = morse.encode_tokens (length rest) false rest in
+    let tail = morse.scalar_tokens rest in
     let step = code-step fuel c tail scalars.0 in
     let later = decode-encoding fuel rest (omega only fits) scalars.1 in
     grind only (step, later)
@@ -312,11 +315,11 @@ token-length c =
         ] refl
     ]
 
-encoding-length : (cs : List ℕ) → length cs ≤ length (morse.encode_tokens (length cs) false cs)
+encoding-length : (cs : List ℕ) → length cs ≤ length (morse.scalar_tokens cs)
 encoding-length [] = omega
 encoding-length (c ∷ rest) =
     omega only (token-length c, encoding-length rest,
-                length-append (morse.tokens_of c) (morse.encode_tokens (length rest) false rest))
+                length-append (morse.tokens_of c) (morse.scalar_tokens rest))
 
 -- The runtime appends one signal token at a time. Associativity follows
 -- directly from the left fold, even for an empty accumulator.
@@ -345,7 +348,7 @@ first-read c rest valid = grind
 -- Every valid scalar contributes at least one UTF-8 byte. The byte-driven
 -- encoder and the scalar encoder have identical token lists in Mkhedruli mode.
 byte-model : (fuel : ℕ) (cs : List ℕ) → length (encode_all cs) ≤ fuel → AreScalars cs →
-    morse.encode_byte_tokens fuel false (encode_all cs) ≡ morse.encode_tokens (length cs) false cs
+    morse.encode_byte_tokens fuel false (encode_all cs) ≡ morse.scalar_tokens cs
 byte-model zero [] _ _ = refl
 byte-model (suc _) [] _ _ = refl
 byte-model zero (c ∷ rest) fits _ = absurd (omega only (fits, encode_length c, length-append (encode c) (encode_all rest)))
@@ -363,7 +366,7 @@ pub round-trip : (cs : List ℕ) → AreScalars cs →
     morse.decode false (characters_of (morse.encode false cs)) ≡ Some (encode_all cs)
 round-trip cs scalars =
     let bytes = encode_all cs in
-    let ts = morse.encode_tokens (length cs) false cs in
+    let ts = morse.scalar_tokens cs in
     let valid = encoding-signals cs in
     let model = byte-model (length bytes) cs omega scalars in
     let joined : morse.encode false cs ≡ morse.join ts = ap (morse.append_tokens []) model ∙ append-join ts valid in
@@ -411,3 +414,13 @@ pub decode-error : (fuel : ℕ) (latin : Bool) (tokens : List (List ℕ)) → 0 
     morse.decode_head latin tokens ≡ None → morse.decode_tokens (suc fuel) latin tokens ≡ None
 decode-error fuel latin [] nonempty _ = absurd (omega only nonempty)
 decode-error fuel latin (token ∷ rest) _ failed = grind only failed
+
+pub decode-advance : (fuel : ℕ) (latin : Bool) (tokens : List (List ℕ)) (index used : ℕ)
+    (output part : List ℕ) → morse.decode_head latin (drop index tokens) ≡ Some (part, used) →
+    morse.prepend (output ++ part) (morse.decode_tokens fuel latin (drop (index + used) tokens)) ≡
+    morse.prepend output (morse.decode_tokens (suc fuel) latin (drop index tokens))
+decode-advance fuel latin tokens index used output part found =
+    let rest = drop index tokens in
+    ap (λ suffix. morse.prepend (output ++ part) (morse.decode_tokens fuel latin suffix)) (sym (drop-drop used index tokens)) ∙
+    prepend-append output part (morse.decode_tokens fuel latin (drop used rest)) ∙
+    ap (morse.prepend output) (sym (decode-success fuel latin rest part used found))

@@ -1,5 +1,5 @@
 from RattleGenerated.Prelude use ThisTarget, Bool, bit_or, true, false, eqb, ◌&&◌
-from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌%◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌%◌, ◌*◌, ◌<◌, ◌≤◌
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 use Rattle.anbani.crate.needs {𝓁} as needs
@@ -8,12 +8,12 @@ use Rattle.anbani.specs.Alphabet as alphabet
 use Rattle.anbani.specs.Bicameral as bicameral
 use Rattle.anbani.specs.Convert as conversion
 use Rattle.anbani.specs.Morse as morse
-from Rattle.anbani.specs.MorseData use digits, direct, laz, laz_reverse
+from Rattle.anbani.specs.MorseData use digits, direct, laz, laz_reverse, escape, word
 from Rattle.anbani.crate.contracts {𝓁} use generated-morse-DIGITS-value, generated-morse-DIRECT-value,
     generated-morse-LAZ-value, generated-morse-LAZ_REVERSE-value
 from Rattle.core.specs.Text.Characters use characters_of, first_character
 from Rattle.core.specs.Lemmas.Text.Characters use characters_back, has_its_characters
-from Rattle.core.specs.Text.Utf8 use IsUtf8, AreScalars
+from Rattle.core.specs.Text.Utf8 use IsUtf8, IsScalar, AreScalars
 from Rattle.core.specs.Lemmas.Text.Utf8 use utf8_after, encode_length
 from Rattle.core.specs.Lemmas.Text.Str use test_out
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_at
@@ -29,12 +29,13 @@ from native.List use take, get_or, get_elem?, get_elem?-eq-get_or, get_or-map, g
     get_or-eq_default, length, length-map, drop, drop-take, map-drop, lengths, elements, length-append, drop_left, drop-drop, length-drop
 from std.List use List, map, []
 from std.Option use none, some
-from std.Logic use inl, inr, ¬
+from std.Logic use inl, inr
 from std.Path use ap, refl, ◌∙◌
 from Rattle.anbani.crate.proofs.Support use
     mask-start, mask-step, mask-finish, sum-step, sum-finish, sum-overflow, encoded-first
 from Rattle.anbani.crate.proofs.AlphabetSupport use bytes-finish, bytes-step, conversion-map
-from Rattle.anbani.crate.proofs.MorseSupport use round-trip, append-fold, first-read, limit-monotone, parse-window, prepend-empty, prepend-append, decode-success, decode-error
+from Rattle.anbani.crate.proofs.MorseSupport use round-trip, append-fold, first-read, limit-monotone, parse-window, prepend-empty, prepend-append,
+    decode-success, decode-error, decode-advance, scalar-test
 from Rattle.core.specs.Lemmas.Text.Pattern use text_eq-eq
 from Rattle.core.specs.Text.Utf8 use IsFirst
 from std.Path use subst, sym, ◌≡◌
@@ -182,7 +183,7 @@ pub alphabet-mapped_letter-returns : needs.alphabet-mapped_letter-returns-goal
 alphabet-mapped_letter-returns known =
     let same : alphabet.letter known.args.source known.args.target known.args.character ≡ encode known.args.character =
         elim known.after-match-find_index.branch [
-          | inr none ↦ grind
+          | inr missing ↦ grind
           | inl found ↦
             elim found.after-match-get.branch [
               | inr absent ↦
@@ -688,8 +689,10 @@ morse-direct_code-loop-index-preserved known =
     let suffix = mapped-suffix generated-morse-DIRECT-value direct code-row direct-model i row known.element-value.is in
     let miss : morse.code_in c (code-row row ∷ drop (suc i) direct) ≡ morse.code_in c (drop (suc i) direct) =
         grind only known.if-entry-character.is in
-    let step : (i + 1) % address_space known.target ≡ suc i =
+    let wrap : (i + 1) % address_space known.target ≡ i + 1 =
         mod-eq_of_lt (omega (known.loop-index-test.is, known.wide_words.address_space)) in
+    let advance : i + 1 ≡ suc i = omega in
+    let step = wrap ∙ advance in
     ap (λ n. morse.code_in c (drop n direct)) step ∙ sym (ap (morse.code_in c) suffix ∙ miss) ∙ known.loop-index.invariant
 
 pub morse-direct_code-returns : needs.morse-direct_code-returns-goal
@@ -716,8 +719,10 @@ morse-letter-loop-index-preserved known =
     let no : morse.same row.1.now token ≡ false = grind (known.eq.ensures.value, known.if-eq.is) in
     let miss : morse.scalar_in token (code-row row ∷ drop (suc i) direct) ≡ morse.scalar_in token (drop (suc i) direct) =
         grind only no in
-    let step : (i + 1) % address_space known.target ≡ suc i =
+    let wrap : (i + 1) % address_space known.target ≡ i + 1 =
         mod-eq_of_lt (omega (known.loop-index-test.is, known.wide_words.address_space)) in
+    let advance : i + 1 ≡ suc i = omega in
+    let step = wrap ∙ advance in
     ap (λ n. morse.scalar_in token (drop n direct)) step ∙ sym (ap (morse.scalar_in token) suffix ∙ miss) ∙ known.loop-index.invariant
 
 pub morse-letter-returns : needs.morse-letter-returns-goal
@@ -757,8 +762,10 @@ morse-laz_match-loop-index-preserved known =
                 grind only (mismatch, text_eq-eq (take (length row.0.now) text) row.0.now) in
             grind only no
         ] in
-    let step : (i + 1) % address_space known.target ≡ suc i =
+    let wrap : (i + 1) % address_space known.target ≡ i + 1 =
         mod-eq_of_lt (omega only (known.loop-index-test.is, known.len.range)) in
+    let advance : i + 1 ≡ suc i = omega in
+    let step = wrap ∙ advance in
     ap (λ n. morse.laz_bytes text (drop n laz)) step ∙ sym (ap (morse.laz_bytes text) suffix ∙ miss) ∙ known.loop-index.invariant
 
 pub morse-laz_match-returns : needs.morse-laz_match-returns-goal
@@ -779,8 +786,10 @@ morse-append_decoded_letter-loop-index-preserved known =
     let suffix = mapped-suffix generated-morse-LAZ_REVERSE-value laz_reverse code-row reverse-model i row known.element-value.is in
     let miss : morse.code_in c (code-row row ∷ drop (suc i) laz_reverse) ≡ morse.code_in c (drop (suc i) laz_reverse) =
         grind only known.if-entry-scalar.is in
-    let step : (i + 1) % address_space known.target ≡ suc i =
+    let wrap : (i + 1) % address_space known.target ≡ i + 1 =
         mod-eq_of_lt (omega only (known.loop-index-test.is, known.len.range)) in
+    let advance : i + 1 ≡ suc i = omega in
+    let step = wrap ∙ advance in
     ap (λ n. morse.code_in c (drop n laz_reverse)) step ∙ sym (ap (morse.code_in c) suffix ∙ miss) ∙ known.loop-index.invariant
 
 pub morse-append_decoded_letter-returns : needs.morse-append_decoded_letter-returns-goal
@@ -810,7 +819,8 @@ morse-encode-loop-_step-preserved known =
     let cut : drop (length (encode c)) before ≡ after =
         ap (drop (length (encode c))) first.1 ∙ drop_left (encode c) after in
     let part : before ≡ byte_at before 0 ∷ drop 1 before = grind in
-    let shorter : length after < length before = omega (first.1, length-append (encode c) after, encode_length c) in
+    let sizes = ap length first.1 ∙ length-append (encode c) after in
+    let shorter : length after < length before = omega (sizes, encode_length c) in
     let shrinks : length suffix < length before =
         elim known.if-laz_latin.branch [
           | inr plain ↦ grind shorter
@@ -832,7 +842,11 @@ morse-encode-loop-_step-preserved known =
         ap (morse.append_tokens output) (sym emitted) ∙
         sym (ap (λ n. morse.append_tokens output (morse.encode_byte_tokens n latin before)) count) ∙
         known.loop-_step.invariant.1 in
-    (omega (known.loop-_step.invariant.0, shrinks), sequence)
+    let advance : (step + 1) % address_space known.target ≡ step + 1 =
+        mod-eq_of_lt (omega only (known.loop-_step-test.is, known.len.range)) in
+    let moved = ap (λ n. morse.append_tokens known.borrow-append_scalar.new
+        (morse.encode_byte_tokens (length original - n) latin suffix)) advance in
+    (omega (known.loop-_step.invariant.0, shrinks, advance), moved ∙ sequence)
 
 pub morse-encode-returns : needs.morse-encode-returns-goal
 morse-encode-returns known chars encoded =
@@ -891,8 +905,10 @@ morse-parse_escape-loop-offset-preserved known =
     let parsed : morse.parse_decimal scalar (take (suc left) (drop index tokens)) ≡
         morse.parse_decimal (scalar * 10 + digit) (take left (drop (suc index) tokens)) =
         grind (window, known.digit.ensures.value, known.in-Some.is) in
-    let advance : (offset + 1) % address_space known.target ≡ suc offset =
+    let wrap : (offset + 1) % address_space known.target ≡ offset + 1 =
         mod-eq_of_lt (omega (known.loop-offset-test.is, known.wide_words.address_space)) in
+    let next_offset : offset + 1 ≡ suc offset = omega in
+    let advance = wrap ∙ next_offset in
     let digit_bound = known.digit.ensures.bound digit known.in-Some.is in
     let limit : morse.decimal_limit ((offset + 1) % address_space known.target) ≡ morse.decimal_limit offset * 10 =
         ap morse.decimal_limit advance in
@@ -908,3 +924,157 @@ pub morse-parse_escape-returns : needs.morse-parse_escape-returns-goal
 morse-parse_escape-returns known =
     let zeroed : 7 - known.loop-offset.offset ≡ 0 = omega in
     grind (zeroed, known.loop-offset.invariant.1)
+
+pub morse-append_token-returns : needs.morse-append_token-returns-goal
+morse-append_token-returns known =
+    let old = known.args.output.old in
+    let token = known.args.token.now in
+    elim known.if-not-is_empty.branch [
+      | inl nonempty ↦ grind (append_assoc old [ 32 ] token)
+      | inr empty ↦ grind
+    ]
+
+pub morse-decode_unit-returns-then-len-lt7 : needs.morse-decode_unit-returns-then-len-lt7-goal
+morse-decode_unit-returns-then-len-lt7 known =
+    let tokens = known.args.tokens.now in
+    let index = known.args.index in
+    let token = known.element-tokens.value in
+    let latin = known.args.profile.laz_latin in
+    let tail = drop (suc index) tokens in
+    let suffix = drop_at tokens index known.element-tokens.is in
+    let is_escape : morse.same token escape ≡ true = grind in
+    let short : length tail < 7 = omega (length-drop (suc index) tokens, known.len.ensures.value, known.if-len-lt7.is) in
+    let failed : morse.decode_head latin (token ∷ tail) ≡ none = grind only (is_escape, short) in
+    ap (morse.decode_head latin) suffix ∙ failed
+
+pub morse-decode_unit-returns-in-Err : needs.morse-decode_unit-returns-in-Err-goal
+morse-decode_unit-returns-in-Err known =
+    let tokens = known.args.tokens.now in
+    let index = known.args.index in
+    let token = known.element-tokens.value in
+    let latin = known.args.profile.laz_latin in
+    let tail = drop (suc index) tokens in
+    let suffix = drop_at tokens index known.element-tokens.is in
+    let is_escape : morse.same token escape ≡ true = grind in
+    let start : known.start.result ≡ suc index = omega in
+    let failed_parse : morse.parse_decimal 0 (take 7 tail) ≡ none = grind (start, known.parse_escape.ensures.value) in
+    let failed : morse.decode_head latin (token ∷ tail) ≡ none = grind only (is_escape, failed_parse) in
+    ap (morse.decode_head latin) suffix ∙ failed
+
+pub morse-decode_unit-returns : needs.morse-decode_unit-returns-goal
+morse-decode_unit-returns known =
+    let tokens = known.args.tokens.now in
+    let index = known.args.index in
+    let token = known.element-tokens.value in
+    let latin = known.args.profile.laz_latin in
+    let tail = drop (suc index) tokens in
+    let suffix = drop_at tokens index known.element-tokens.is in
+    let model = ap (morse.decode_head latin) suffix in
+    elim known.if-eq.branch [
+      | inl escaped ↦
+        let is_escape : morse.same token escape ≡ true = grind in
+        let enough : 7 ≤ length tail = omega (length-drop (suc index) tokens, escaped.len.ensures.value, escaped.if-len-lt7.is) in
+        let start : escaped.start.result ≡ suc index = omega in
+        let scalar = escaped.in-Ok.field-0 in
+        let parsed : morse.parse_decimal 0 (take 7 tail) ≡ some scalar = grind (start, escaped.parse_escape.ensures.value) in
+        elim escaped.match-from_u32.branch [
+          | inl valid ↦
+            let character = valid.in-Some.field-0 in
+            let checked = (escaped.from_u32.ensures.value character).0 valid.in-Some.is in
+            let good = (scalar-test scalar).1 checked.1 in
+            let part = encode character in
+            let head : morse.decode_head latin (token ∷ tail) ≡ some (part, 8) =
+                grind only (is_escape, enough, parsed, checked.0, good) in
+            let witness : (part : List ℕ) × (morse.decode_head latin (drop index tokens) ≡ some (part, 8)) ×
+                (known.args.output.new ≡ known.args.output.old ++ part) = (part, model ∙ head, valid.push.ensures.value) in
+            grind witness
+          | inr invalid ↦
+            let no_scalar : ¬ (IsScalar scalar) = λ valid.
+                absurd (grind only ((escaped.from_u32.ensures.value scalar).1 (refl, valid), invalid.in-None.is)) in
+            let no : morse.scalar_valid scalar ≡ false = grind only (no_scalar, scalar-test scalar) in
+            let head : morse.decode_head latin (token ∷ tail) ≡ none = grind only (is_escape, parsed, no) in
+            grind (model ∙ head)
+        ]
+      | inr other ↦
+        let no_escape : morse.same token escape ≡ false = grind in
+        elim other.if-eq-else-eq.branch [
+          | inl space ↦
+            let yes : morse.same token word ≡ true = grind in
+            let head : morse.decode_head latin (token ∷ tail) ≡ some ([ 32 ], 1) = grind only (no_escape, yes) in
+            let witness : (part : List ℕ) × (morse.decode_head latin (drop index tokens) ≡ some (part, 1)) ×
+                (known.args.output.new ≡ known.args.output.old ++ part) = ([ 32 ], model ∙ head, grind) in
+            grind witness
+          | inr direct_branch ↦
+            let no_word : morse.same token word ≡ false = grind in
+            elim direct_branch.match-letter.branch [
+              | inl valid ↦
+                let scalar = valid.in-Some-letter.field-0 in
+                let found : morse.scalar_in token direct ≡ some scalar = grind in
+                let part = morse.decoded_letter latin scalar in
+                let head : morse.decode_head latin (token ∷ tail) ≡ some (part, 1) = grind only (no_escape, no_word, found) in
+                let witness : (part : List ℕ) × (morse.decode_head latin (drop index tokens) ≡ some (part, 1)) ×
+                    (known.args.output.new ≡ known.args.output.old ++ part) = (part, model ∙ head, valid.append_decoded_letter.ensures.value) in
+                grind witness
+              | inr invalid ↦
+                let found : morse.scalar_in token direct ≡ none = grind in
+                let head : morse.decode_head latin (token ∷ tail) ≡ none = grind only (no_escape, no_word, found) in
+                grind (model ∙ head)
+            ]
+        ]
+    ]
+
+pub morse-decode-returns-in-Err : needs.morse-decode-returns-in-Err-goal
+morse-decode-returns-in-Err known chars encoded =
+    let tokens = known.tokens-tokens.result in
+    let latin = known.args.profile.laz_latin in
+    let output = known.loop-_step.output in
+    let index = known.loop-_step.index in
+    let step = known.loop-_step._step in
+    let fuel = length tokens - (step + 1) in
+    let count : length tokens - step ≡ suc fuel = omega in
+    let failed : morse.decode_head latin (drop index tokens) ≡ none = grind in
+    let nonempty : 0 < length (drop index tokens) = omega (length-drop index tokens, known.if-index-len.is, known.len-2.ensures.value) in
+    let stopped = decode-error fuel latin (drop index tokens) nonempty failed in
+    let current : morse.prepend output (morse.decode_tokens (length tokens - step) latin (drop index tokens)) ≡ none =
+        ap (λ n. morse.prepend output (morse.decode_tokens n latin (drop index tokens))) count ∙ ap (morse.prepend output) stopped in
+    let all = sym current ∙ known.loop-_step.invariant.2 in
+    grind (all, known.tokens-tokens.ensures.value chars encoded)
+
+pub morse-decode-loop-_step-preserved : needs.morse-decode-loop-_step-preserved-goal
+morse-decode-loop-_step-preserved known =
+    let tokens = known.tokens-tokens.result in
+    let latin = known.args.profile.laz_latin in
+    let output = known.loop-_step.output in
+    let index = known.loop-_step.index in
+    let step = known.loop-_step._step in
+    let used = known.in-Ok.field-0 in
+    let fuel = length tokens - (step + 1) in
+    let count : length tokens - step ≡ suc fuel = omega in
+    let consumed : (1 ≤ used) × (index + used ≤ length tokens) = grind in
+    let witness : (part : List ℕ) × (morse.decode_head latin (drop index tokens) ≡ some (part, used)) ×
+        (known.borrow-decode_unit.new ≡ output ++ part) = grind in
+    let advance : (step + 1) % address_space known.target ≡ step + 1 =
+        mod-eq_of_lt (omega only (known.loop-_step-test.is, known.len.range)) in
+    let moved = decode-advance fuel latin tokens index used output witness.0 witness.1 in
+    let resized : morse.prepend known.borrow-decode_unit.new
+        (morse.decode_tokens (length tokens - ((step + 1) % address_space known.target)) latin (drop known.index.result tokens)) ≡
+        morse.prepend (output ++ witness.0) (morse.decode_tokens fuel latin (drop (index + used) tokens)) =
+        grind (advance, known.index.is, witness.2) in
+    let result = resized ∙ moved ∙
+        sym (ap (λ n. morse.prepend output (morse.decode_tokens n latin (drop index tokens))) count) ∙ known.loop-_step.invariant.2 in
+    (omega (advance, consumed.0, known.index.is, known.loop-_step.invariant.0), omega (consumed.1, known.index.is), result)
+
+pub morse-decode-returns : needs.morse-decode-returns-goal
+morse-decode-returns known chars encoded =
+    let tokens = known.tokens-tokens.result in
+    let latin = known.args.profile.laz_latin in
+    let output = known.loop-_step.output in
+    let index = known.loop-_step.index in
+    let step = known.loop-_step._step in
+    let ended : length tokens ≤ index =
+        elim known.after-loop-_step.branch [ inl early ↦ omega | inr exhausted ↦ omega (known.loop-_step.invariant.0) ] in
+    let empty : drop index tokens ≡ [] = grind (length-drop index tokens, ended) in
+    let current : morse.prepend output (morse.decode_tokens (length tokens - step) latin (drop index tokens)) ≡ some output =
+        grind (empty, append-nil output) in
+    let initial = sym current ∙ known.loop-_step.invariant.2 in
+    grind (initial, known.tokens-tokens.ensures.value chars encoded)
