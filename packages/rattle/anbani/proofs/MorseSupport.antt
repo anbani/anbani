@@ -10,11 +10,14 @@ from Rattle.core.specs.Text.Characters use characters_of, first_character
 from Rattle.core.specs.Lemmas.Text.Characters use characters_back
 from Rattle.core.specs.Lemmas.Text.Utf8 use encode_ascii, encode_length
 from native.List use get_or, length-append, drop_left, take-append_of_le
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_at
+from native.List use get_elem?
+from std.Option use some
 from std.List use append_assoc, append-nil
 from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, sym, ◌∙◌
+from std.Path use ap, subst, sym, ◌∙◌
 from RattleGenerated.Prelude use Option, drop, take
-from native.Nat use div-add-mod', mod-lt
+from native.Nat use div-add-mod', mod-lt, zero-add
 from native.List use take-length
 
 abbrev pub signal_bytes : List ℕ → Bool
@@ -107,7 +110,8 @@ pub digit-inverse : (index : ℕ) → index < 10 →
     (morse.digit_in (get_or digits index []) 0 digits ≡ Some index)
 digit-inverse index bound =
     let checked = selected-digit 0 index digits canonical-digits bound in
-    (checked.0, checked-inverse index (morse.digit_in (get_or digits index []) 0 digits) checked.1)
+    let normalized = subst (λ n. decimal_digit n (get_or digits index []) ≡ true) (zero-add index) checked.1 in
+    (checked.0, checked-inverse index (morse.digit_in (get_or digits index []) 0 digits) normalized)
 
 -- Signal tokens consist of ASCII characters which cannot be split as whitespace.
 signal-character : (b : ℕ) → (eqb b 45 || eqb b 46 || eqb b 47) ≡ true →
@@ -141,7 +145,7 @@ split-join ((b ∷ tail) ∷ next ∷ rest) valid =
     let suffix = morse.join (next ∷ rest) in
     let separated = split-signal (b ∷ tail) [] (32 ∷ suffix) (grind only valid) in
     let later = split-join (next ∷ rest) (grind only valid) in
-    grind only (separated, later)
+    separated ∙ ap (λ ts. (b ∷ tail) ∷ ts) later
 
 -- For signal bytes the UTF-8 representation and scalar sequence coincide.
 abbrev AsciiScalars : List ℕ → Type 0
@@ -196,15 +200,20 @@ decimal-length (suc width) value =
     omega only (length-append (morse.decimal width (value / 10)) [ get_or digits (value % 10) [] ],
                 decimal-length width (value / 10))
 
+abbrev parse-next : ℕ → List (List ℕ) → Option ℕ → Option ℕ
+parse-next value rest (Some digit) = morse.parse_decimal (value * 10 + digit) rest
+parse-next _ _ None = None
+
+abbrev parse-after : List (List ℕ) → Option ℕ → Option ℕ
+parse-after right (Some parsed) = morse.parse_decimal parsed right
+parse-after _ None = None
+
 parse-append : (value : ℕ) (left right : List (List ℕ)) →
-    morse.parse_decimal value (left ++ right) ≡
-    elim (morse.parse_decimal value left) [ Some parsed ↦ morse.parse_decimal parsed right | None ↦ None ]
+    morse.parse_decimal value (left ++ right) ≡ parse-after right (morse.parse_decimal value left)
 parse-append value [] right = refl
 parse-append value (token ∷ rest) right =
     elim (morse.digit_in token 0 digits) as (λ found.
-      elim found [ Some digit ↦ morse.parse_decimal (value * 10 + digit) (rest ++ right) | None ↦ None ] ≡
-      elim (elim found [ Some digit ↦ morse.parse_decimal (value * 10 + digit) rest | None ↦ None ])
-        [ Some parsed ↦ morse.parse_decimal parsed right | None ↦ None ]) [
+      parse-next value (rest ++ right) found ≡ parse-after right (parse-next value rest found)) [
       Some digit ↦ parse-append (value * 10 + digit) rest right
       | None ↦ refl
     ]
@@ -317,14 +326,12 @@ append-fold output [] right = refl
 append-fold output (token ∷ rest) right = append-fold (morse.append_one output token) rest right
 
 append-nonempty : (b : ℕ) (suffix token : List ℕ) (rest : List (List ℕ)) →
-    morse.append_tokens (b ∷ suffix) (token ∷ rest) ≡ (b ∷ suffix) ++ [ 32 ] ++ morse.join (token ∷ rest)
+    morse.append_tokens (b ∷ suffix) (token ∷ rest) ≡ (b ∷ suffix) ++ (32 ∷ morse.join (token ∷ rest))
 append-nonempty b suffix token [] = refl
 append-nonempty b suffix token (next ∷ rest) =
-    let front = suffix ++ [ 32 ] ++ token in
-    let later = append-nonempty b front next rest in
-    let same = append_assoc (b ∷ suffix) [ 32 ] token in
-    grind only (later, same, append_assoc ((b ∷ suffix) ++ [ 32 ]) token ([ 32 ] ++ morse.join (next ∷ rest)),
-                append_assoc (b ∷ suffix) [ 32 ] (token ++ [ 32 ] ++ morse.join (next ∷ rest)))
+    let front = suffix ++ (32 ∷ token) in
+    append-nonempty b front next rest ∙
+        ap (λ bytes. b ∷ bytes) (append_assoc suffix (32 ∷ token) (32 ∷ morse.join (next ∷ rest)))
 
 pub append-join : (ts : List (List ℕ)) → signals ts ≡ true → morse.append_tokens [] ts ≡ morse.join ts
 append-join [] _ = refl
@@ -365,3 +372,42 @@ round-trip cs scalars =
         ap morse.split (joined-characters ts valid) ∙ split-join ts valid in
     let decoded = decode-encoding (length ts) cs (encoding-length cs) scalars in
     grind only (split, decoded)
+
+pub prepend-empty : (tail : Option (List ℕ)) → morse.prepend [] tail ≡ tail
+prepend-empty None = refl
+prepend-empty (Some bytes) = refl
+
+pub prepend-append : (output part : List ℕ) (tail : Option (List ℕ)) →
+    morse.prepend (output ++ part) tail ≡ morse.prepend output (morse.prepend part tail)
+prepend-append output part None = refl
+prepend-append output part (Some bytes) = ap Some (append_assoc output part bytes)
+
+limit-positive : (n : ℕ) → 1 ≤ morse.decimal_limit n
+limit-positive zero = omega
+limit-positive (suc n) = omega only (limit-positive n)
+
+pub limit-monotone : (a b : ℕ) → a ≤ b → morse.decimal_limit a ≤ morse.decimal_limit b
+limit-monotone zero b _ = limit-positive b
+limit-monotone (suc a) zero bound = absurd (omega only bound)
+limit-monotone (suc a) (suc b) bound = omega only (limit-monotone a b (omega only bound))
+
+pub parse-window : (tokens : List (List ℕ)) (i width value : ℕ) (token : List ℕ) →
+    get_elem? tokens i ≡ some token →
+    morse.parse_decimal value (take (suc width) (drop i tokens)) ≡
+        elim (morse.digit_in token 0 digits) [
+          Some digit ↦ morse.parse_decimal (value * 10 + digit) (take width (drop (suc i) tokens))
+          | None ↦ None
+        ]
+parse-window tokens i width value token picked =
+    ap (λ rest. morse.parse_decimal value (take (suc width) rest)) (drop_at tokens i picked)
+
+pub decode-success : (fuel : ℕ) (latin : Bool) (tokens : List (List ℕ)) (part : List ℕ) (used : ℕ) →
+    morse.decode_head latin tokens ≡ Some (part, used) →
+    morse.decode_tokens (suc fuel) latin tokens ≡ morse.prepend part (morse.decode_tokens fuel latin (drop used tokens))
+decode-success fuel latin [] part used found = absurd (grind only found)
+decode-success fuel latin (token ∷ rest) part used found = grind only found
+
+pub decode-error : (fuel : ℕ) (latin : Bool) (tokens : List (List ℕ)) → 0 < length tokens →
+    morse.decode_head latin tokens ≡ None → morse.decode_tokens (suc fuel) latin tokens ≡ None
+decode-error fuel latin [] nonempty _ = absurd (omega only nonempty)
+decode-error fuel latin (token ∷ rest) _ failed = grind only failed

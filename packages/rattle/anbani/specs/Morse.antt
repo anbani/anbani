@@ -59,11 +59,11 @@ encode_tokens (suc fuel) latin (c ∷ rest) =
 abbrev pub join : List (List ℕ) → List ℕ
 join [] = []
 join (token ∷ []) = token
-join (token ∷ next ∷ rest) = token ++ [ 32 ] ++ join (next ∷ rest)
+join (token ∷ next ∷ rest) = token ++ (32 ∷ join (next ∷ rest))
 
 abbrev pub append_one : List ℕ → List ℕ → List ℕ
 append_one [] token = token
-append_one (b ∷ rest) token = (b ∷ rest) ++ [ 32 ] ++ token
+append_one (b ∷ rest) token = (b ∷ rest) ++ (32 ∷ token)
 
 abbrev pub append_tokens : List ℕ → List (List ℕ) → List ℕ
 append_tokens output [] = output
@@ -113,6 +113,10 @@ digit_in _ _ [] = None
 digit_in token index (digit ∷ rest) =
     cond (same digit token) (Some index) (digit_in token (index + 1) rest)
 
+abbrev pub decimal_limit : ℕ → ℕ
+decimal_limit zero = 1
+decimal_limit (suc width) = decimal_limit width * 10
+
 abbrev pub parse_decimal : ℕ → List (List ℕ) → Option ℕ
 parse_decimal value [] = Some value
 parse_decimal value (token ∷ rest) =
@@ -138,23 +142,32 @@ abbrev pub prepend : List ℕ → Option (List ℕ) → Option (List ℕ)
 prepend bytes None = None
 prepend bytes (Some rest) = Some (bytes ++ rest)
 
+-- A complete token group is either one direct/word token or an escape plus
+-- exactly seven decimal tokens. Its result includes the consumed token count.
+abbrev pub decode_head : Bool → List (List ℕ) → Option (List ℕ × ℕ)
+decode_head _ [] = None
+decode_head latin (token ∷ rest) =
+    cond (same token escape)
+      (cond (leb 7 (length rest))
+        (elim (parse_decimal 0 (take 7 rest)) [
+          Some scalar ↦ cond (scalar_valid scalar) (Some (utf8 scalar, 8)) None
+          | None ↦ None
+        ]) None)
+      (cond (same token word)
+        (Some ([ 32 ], 1))
+        (elim (scalar_in token direct) [
+          Some scalar ↦ Some (decoded_letter latin scalar, 1)
+          | None ↦ None
+        ]))
+
 abbrev pub decode_tokens : ℕ → Bool → List (List ℕ) → Option (List ℕ)
 decode_tokens _ _ [] = Some []
 decode_tokens zero _ (_ ∷ _) = None
 decode_tokens (suc fuel) latin (token ∷ rest) =
-    cond (same token escape)
-      (cond (leb 7 (length rest))
-        (elim (parse_decimal 0 (take 7 rest)) [
-          Some scalar ↦ cond (scalar_valid scalar)
-                (prepend (utf8 scalar) (decode_tokens fuel latin (drop 7 rest))) None
-          | None ↦ None
-        ]) None)
-      (cond (same token word)
-        (prepend [ 32 ] (decode_tokens fuel latin rest))
-        (elim (scalar_in token direct) [
-          Some scalar ↦ prepend (decoded_letter latin scalar) (decode_tokens fuel latin rest)
-          | None ↦ None
-        ]))
+    elim (decode_head latin (token ∷ rest)) [
+      Some head ↦ prepend head.0 (decode_tokens fuel latin (drop head.1 (token ∷ rest)))
+      | None ↦ None
+    ]
 
 abbrev pub decode_chars : Bool → List ℕ → Option (List ℕ)
 decode_chars latin characters =

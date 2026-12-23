@@ -25,16 +25,16 @@ from Rattle.anbani.specs.Abbreviations use abbreviations
 from Rattle.anbani.crate.contracts {𝓁} use generated-alphabet-TABLES-value, generated-alphabet-KEYS-value
 from Rattle.core.contracts {𝓁} use str-RefStr-Value as Text
 from Rattle.core.specs.Text.Utf8 use encode, byte_at
-from native.List use get_or, get_elem?, get_elem?-eq-get_or, get_or-map, get_or-map_of_lt,
-    get_or-eq_default, length, length-map, drop, drop-take, map-drop, lengths, elements, length-append, drop_left
+from native.List use take, get_or, get_elem?, get_elem?-eq-get_or, get_or-map, get_or-map_of_lt,
+    get_or-eq_default, length, length-map, drop, drop-take, map-drop, lengths, elements, length-append, drop_left, drop-drop, length-drop
 from std.List use List, map, []
-from std.Option use some
-from std.Logic use inl, inr
+from std.Option use none, some
+from std.Logic use inl, inr, ¬
 from std.Path use ap, refl, ◌∙◌
 from Rattle.anbani.crate.proofs.Support use
     mask-start, mask-step, mask-finish, sum-step, sum-finish, sum-overflow, encoded-first
 from Rattle.anbani.crate.proofs.AlphabetSupport use bytes-finish, bytes-step, conversion-map
-from Rattle.anbani.crate.proofs.MorseSupport use round-trip, append-fold, first-read
+from Rattle.anbani.crate.proofs.MorseSupport use round-trip, append-fold, first-read, limit-monotone, parse-window, prepend-empty, prepend-append, decode-success, decode-error
 from Rattle.core.specs.Lemmas.Text.Pattern use text_eq-eq
 from Rattle.core.specs.Text.Utf8 use IsFirst
 from std.Path use subst, sym, ◌≡◌
@@ -672,13 +672,25 @@ laz-model = refl
 
 pub morse-direct_code-returns-then-entry-character : needs.morse-direct_code-returns-then-entry-character-goal
 morse-direct_code-returns-then-entry-character known =
-    grind (mapped-suffix generated-morse-DIRECT-value direct code-row direct-model
-        known.loop-index.index known.element-value.value known.element-value.is)
+    let i = known.loop-index.index in
+    let c = known.args.character in
+    let row = known.element-value.value in
+    let suffix = mapped-suffix generated-morse-DIRECT-value direct code-row direct-model i row known.element-value.is in
+    let hit : morse.code_in c (code-row row ∷ drop (suc i) direct) ≡ some row.1.now =
+        grind only known.if-entry-character.is in
+    sym (ap (morse.code_in c) suffix ∙ hit) ∙ known.loop-index.invariant
 
 pub morse-direct_code-loop-index-preserved : needs.morse-direct_code-loop-index-preserved-goal
 morse-direct_code-loop-index-preserved known =
-    grind (mapped-suffix generated-morse-DIRECT-value direct code-row direct-model
-        known.loop-index.index known.element-value.value known.element-value.is)
+    let i = known.loop-index.index in
+    let c = known.args.character in
+    let row = known.element-value.value in
+    let suffix = mapped-suffix generated-morse-DIRECT-value direct code-row direct-model i row known.element-value.is in
+    let miss : morse.code_in c (code-row row ∷ drop (suc i) direct) ≡ morse.code_in c (drop (suc i) direct) =
+        grind only known.if-entry-character.is in
+    let step : (i + 1) % address_space known.target ≡ suc i =
+        mod-eq_of_lt (omega (known.loop-index-test.is, known.wide_words.address_space)) in
+    ap (λ n. morse.code_in c (drop n direct)) step ∙ sym (ap (morse.code_in c) suffix ∙ miss) ∙ known.loop-index.invariant
 
 pub morse-direct_code-returns : needs.morse-direct_code-returns-goal
 morse-direct_code-returns known =
@@ -687,13 +699,26 @@ morse-direct_code-returns known =
 
 pub morse-letter-returns-then-eq : needs.morse-letter-returns-then-eq-goal
 morse-letter-returns-then-eq known =
-    grind (mapped-suffix generated-morse-DIRECT-value direct code-row direct-model
-        known.loop-index.index known.element-value.value known.element-value.is)
+    let i = known.loop-index.index in
+    let token = known.args.token.now in
+    let row = known.element-value.value in
+    let suffix = mapped-suffix generated-morse-DIRECT-value direct code-row direct-model i row known.element-value.is in
+    let yes : morse.same row.1.now token ≡ true = grind (known.eq.ensures.value, known.if-eq.is) in
+    let hit : morse.scalar_in token (code-row row ∷ drop (suc i) direct) ≡ some row.0 = grind only yes in
+    sym (ap (morse.scalar_in token) suffix ∙ hit) ∙ known.loop-index.invariant
 
 pub morse-letter-loop-index-preserved : needs.morse-letter-loop-index-preserved-goal
 morse-letter-loop-index-preserved known =
-    grind (mapped-suffix generated-morse-DIRECT-value direct code-row direct-model
-        known.loop-index.index known.element-value.value known.element-value.is)
+    let i = known.loop-index.index in
+    let token = known.args.token.now in
+    let row = known.element-value.value in
+    let suffix = mapped-suffix generated-morse-DIRECT-value direct code-row direct-model i row known.element-value.is in
+    let no : morse.same row.1.now token ≡ false = grind (known.eq.ensures.value, known.if-eq.is) in
+    let miss : morse.scalar_in token (code-row row ∷ drop (suc i) direct) ≡ morse.scalar_in token (drop (suc i) direct) =
+        grind only no in
+    let step : (i + 1) % address_space known.target ≡ suc i =
+        mod-eq_of_lt (omega (known.loop-index-test.is, known.wide_words.address_space)) in
+    ap (λ n. morse.scalar_in token (drop n direct)) step ∙ sym (ap (morse.scalar_in token) suffix ∙ miss) ∙ known.loop-index.invariant
 
 pub morse-letter-returns : needs.morse-letter-returns-goal
 morse-letter-returns known =
@@ -702,14 +727,39 @@ morse-letter-returns known =
 
 pub morse-laz_match-returns-in-Some : needs.morse-laz_match-returns-in-Some-goal
 morse-laz_match-returns-in-Some known =
-    grind (mapped-suffix generated-morse-LAZ-value laz laz-row laz-model
-        known.loop-index.index known.element-value.value known.element-value.is)
+    let i = known.loop-index.index in
+    let text = known.args.text.now in
+    let row = known.element-value.value in
+    let suffix = mapped-suffix generated-morse-LAZ-value laz laz-row laz-model i row known.element-value.is in
+    let tail = known.in-Some.field-0.now in
+    let nonempty : 0 < length row.0.now = grind in
+    let matched : take (length row.0.now) text ≡ row.0.now = grind in
+    let cut : tail ≡ drop (length row.0.now) text = grind in
+    let yes = (text_eq-eq (take (length row.0.now) text) row.0.now).1 matched in
+    let hit : morse.laz_bytes text (laz-row row ∷ drop (suc i) laz) ≡ some (row.1, tail) =
+        grind only (nonempty, yes, cut) in
+    sym (ap (morse.laz_bytes text) suffix ∙ hit) ∙ known.loop-index.invariant
 
 pub morse-laz_match-loop-index-preserved : needs.morse-laz_match-loop-index-preserved-goal
 morse-laz_match-loop-index-preserved known =
-    let suffix = mapped-suffix generated-morse-LAZ-value laz laz-row laz-model
-        known.loop-index.index known.element-value.value known.element-value.is in
-    elim known.if-not-is_empty.branch [ inl nonempty ↦ grind suffix | inr empty ↦ grind suffix ]
+    let i = known.loop-index.index in
+    let text = known.args.text.now in
+    let row = known.element-value.value in
+    let suffix = mapped-suffix generated-morse-LAZ-value laz laz-row laz-model i row known.element-value.is in
+    let miss : morse.laz_bytes text (laz-row row ∷ drop (suc i) laz) ≡ morse.laz_bytes text (drop (suc i) laz) =
+        elim known.if-not-is_empty.branch [
+          | inr empty ↦
+            let nil : length row.0.now ≡ 0 = grind in
+            grind only nil
+          | inl nonempty ↦
+            let mismatch : ¬ (take (length row.0.now) text ≡ row.0.now) = grind in
+            let no : morse.same (take (length row.0.now) text) row.0.now ≡ false =
+                grind only (mismatch, text_eq-eq (take (length row.0.now) text) row.0.now) in
+            grind only no
+        ] in
+    let step : (i + 1) % address_space known.target ≡ suc i =
+        mod-eq_of_lt (omega only (known.loop-index-test.is, known.len.range)) in
+    ap (λ n. morse.laz_bytes text (drop n laz)) step ∙ sym (ap (morse.laz_bytes text) suffix ∙ miss) ∙ known.loop-index.invariant
 
 pub morse-laz_match-returns : needs.morse-laz_match-returns-goal
 morse-laz_match-returns known =
@@ -723,8 +773,15 @@ morse-append_decoded_letter-returns-then-entry-scalar known =
 
 pub morse-append_decoded_letter-loop-index-preserved : needs.morse-append_decoded_letter-loop-index-preserved-goal
 morse-append_decoded_letter-loop-index-preserved known =
-    grind (mapped-suffix generated-morse-LAZ_REVERSE-value laz_reverse code-row reverse-model
-        known.loop-index.index known.element-value.value known.element-value.is)
+    let i = known.loop-index.index in
+    let c = known.args.scalar in
+    let row = known.element-value.value in
+    let suffix = mapped-suffix generated-morse-LAZ_REVERSE-value laz_reverse code-row reverse-model i row known.element-value.is in
+    let miss : morse.code_in c (code-row row ∷ drop (suc i) laz_reverse) ≡ morse.code_in c (drop (suc i) laz_reverse) =
+        grind only known.if-entry-scalar.is in
+    let step : (i + 1) % address_space known.target ≡ suc i =
+        mod-eq_of_lt (omega only (known.loop-index-test.is, known.len.range)) in
+    ap (λ n. morse.code_in c (drop n laz_reverse)) step ∙ sym (ap (morse.code_in c) suffix ∙ miss) ∙ known.loop-index.invariant
 
 pub morse-append_decoded_letter-returns : needs.morse-append_decoded_letter-returns-goal
 morse-append_decoded_letter-returns known =
@@ -792,3 +849,62 @@ morse-encode-returns known chars encoded =
             grind zeroed
         ] in
     grind (done, known.loop-_step.invariant.1, encoded.1)
+
+pub morse-parse_escape-overflow_mul-scalar : needs.morse-parse_escape-overflow_mul-scalar-goal
+morse-parse_escape-overflow_mul-scalar known =
+    let small = limit-monotone known.loop-offset.offset 6 (omega only known.loop-offset-test.is) in
+    omega (small, known.loop-offset.invariant.0)
+
+pub morse-parse_escape-overflow_add-scalar : needs.morse-parse_escape-overflow_add-scalar-goal
+morse-parse_escape-overflow_add-scalar known =
+    let small = limit-monotone known.loop-offset.offset 6 (omega only known.loop-offset-test.is) in
+    let digit = known.digit.ensures.bound known.in-Some.field-0 known.in-Some.is in
+    omega (small, digit, known.loop-offset.invariant.0)
+
+pub morse-parse_escape-returns-in-None : needs.morse-parse_escape-returns-in-None-goal
+morse-parse_escape-returns-in-None known =
+    let offset = known.loop-offset.offset in
+    let index = known.index.result in
+    let scalar = known.loop-offset.scalar in
+    let tokens = known.args.tokens.now in
+    let left = 7 - (offset + 1) in
+    let count : 7 - offset ≡ suc left = omega in
+    let window = parse-window tokens index left scalar known.element-tokens.value known.element-tokens.is in
+    let before : morse.parse_decimal scalar (take (7 - offset) (drop (known.args.start + offset) tokens)) ≡
+        morse.parse_decimal scalar (take (suc left) (drop index tokens)) = grind (count, known.index.is) in
+    let failed : morse.parse_decimal scalar (take (suc left) (drop index tokens)) ≡ none =
+        grind (window, known.digit.ensures.value, known.in-None.is) in
+    sym (before ∙ failed) ∙ known.loop-offset.invariant.1
+
+pub morse-parse_escape-loop-offset-preserved : needs.morse-parse_escape-loop-offset-preserved-goal
+morse-parse_escape-loop-offset-preserved known =
+    let offset = known.loop-offset.offset in
+    let index = known.index.result in
+    let scalar = known.loop-offset.scalar in
+    let digit = known.in-Some.field-0 in
+    let tokens = known.args.tokens.now in
+    let left = 7 - (offset + 1) in
+    let count : 7 - offset ≡ suc left = omega in
+    let window = parse-window tokens index left scalar known.element-tokens.value known.element-tokens.is in
+    let before : morse.parse_decimal scalar (take (7 - offset) (drop (known.args.start + offset) tokens)) ≡
+        morse.parse_decimal scalar (take (suc left) (drop index tokens)) = grind (count, known.index.is) in
+    let parsed : morse.parse_decimal scalar (take (suc left) (drop index tokens)) ≡
+        morse.parse_decimal (scalar * 10 + digit) (take left (drop (suc index) tokens)) =
+        grind (window, known.digit.ensures.value, known.in-Some.is) in
+    let advance : (offset + 1) % address_space known.target ≡ suc offset =
+        mod-eq_of_lt (omega (known.loop-offset-test.is, known.wide_words.address_space)) in
+    let digit_bound = known.digit.ensures.bound digit known.in-Some.is in
+    let limit : morse.decimal_limit ((offset + 1) % address_space known.target) ≡ morse.decimal_limit offset * 10 =
+        ap morse.decimal_limit advance in
+    let next_bound : known.scalar.result < morse.decimal_limit ((offset + 1) % address_space known.target) =
+        omega (limit, digit_bound, known.loop-offset.invariant.0, known.scalar.is) in
+    let next : morse.parse_decimal known.scalar.result
+        (take (7 - ((offset + 1) % address_space known.target)) (drop (known.args.start + ((offset + 1) % address_space known.target)) tokens)) ≡
+        morse.parse_decimal (scalar * 10 + digit) (take left (drop (suc index) tokens)) =
+        grind (advance, known.index.is, known.scalar.is) in
+    (next_bound, next ∙ sym (before ∙ parsed) ∙ known.loop-offset.invariant.1)
+
+pub morse-parse_escape-returns : needs.morse-parse_escape-returns-goal
+morse-parse_escape-returns known =
+    let zeroed : 7 - known.loop-offset.offset ≡ 0 = omega in
+    grind (zeroed, known.loop-offset.invariant.1)

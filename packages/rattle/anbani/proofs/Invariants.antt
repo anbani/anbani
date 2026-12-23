@@ -10,7 +10,8 @@ from Rattle.anbani.crate.given {𝓁} use
     bicameral-abbreviation_stops-given, bicameral-sentence_capitals-given,
     bicameral-verse_capitals-given, bicameral-render-given
 from Rattle.anbani.crate.given {𝓁} use morse-tokens-given, morse-digit-given, morse-direct_code-given,
-    morse-letter-given, morse-append_decoded_letter-given, morse-laz_match-given, morse-encode-given, morse-decode-given
+    morse-letter-given, morse-append_decoded_letter-given, morse-laz_match-given, morse-encode-given, morse-decode-given,
+    morse-parse_escape-given
 use Rattle.anbani.specs.Morse as morse
 from Rattle.anbani.specs.MorseData use digits, direct, laz, laz_reverse
 use Rattle.anbani.specs as specs
@@ -19,12 +20,12 @@ use Rattle.anbani.specs.Bicameral as bicameral
 use Rattle.anbani.specs.Convert as conversion
 from Rattle.core.specs.Text.Characters use characters_of
 from Rattle.core.specs.Text.Utf8 use IsUtf8
-from Prim.Native.Nat use ◌≤◌, ◌-◌
-from native.List use length, drop
+from Prim.Native.Nat use ◌≤◌, ◌<◌, ◌-◌, ◌+◌
+from native.List use length, drop, take
 from Rattle.anbani.specs.AlphabetData use keys
 from Rattle.anbani.specs.Abbreviations use abbreviations
 from std.Bool use ◌||◌
-from std.List use map, ◌++◌
+from std.List use map, [], ◌++◌
 from std.Path use ◌≡◌
 
 abbrev pub numerals-lookup : numerals-lookup-given
@@ -215,4 +216,12 @@ morse-decode = record {
         (morse.prepend now.output (morse.decode_tokens (length now.tokens - now._step)
             now.args.profile.laz_latin (drop now.index now.tokens)) ≡
          morse.decode_tokens (length now.tokens) now.args.profile.laz_latin now.tokens);
+}
+
+abbrev pub morse-parse_escape : morse-parse_escape-given
+morse-parse_escape = record {
+    loop-offset = λ now.
+        (now.scalar < morse.decimal_limit now.offset) ×
+        (morse.parse_decimal now.scalar (take (7 - now.offset) (drop (now.args.start + now.offset) now.args.tokens.now)) ≡
+         morse.parse_decimal 0 (take 7 (drop now.args.start now.args.tokens.now)));
 }

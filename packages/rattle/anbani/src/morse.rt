@@ -245,6 +245,49 @@ fn parse_escape(tokens: &[String], start: usize) -> Result<u32, MorseError>
     Ok(scalar)
 }
 
+#[total]
+fn decode_unit(output: &mut String, tokens: &[String], index: usize, profile: Profile) -> Result<usize, MorseError>
+    requires { index < length tokens.now }
+    ensures {
+        elim result [
+          Ok used ↦ (part : List ℕ) × (morse.decode_head profile.laz_latin (drop index tokens.now) ≡ Some (part, used)) ×
+                    (output.new ≡ output.old ++ part)
+          | Err _ ↦ morse.decode_head profile.laz_latin (drop index tokens.now) ≡ None
+        ]
+    }
+    ensures consumed { elim result [ Ok used ↦ (1 ≤ used) × (index + used ≤ length tokens.now) | Err _ ↦ ⊤ ] }
+{
+    let token = tokens[index].as_str();
+    if token == ESCAPE {
+        let start = index + 1;
+        if tokens.len() - index - 1 < 7 {
+            return Err(MorseError { token: start, reason: MorseErrorKind::IncompleteEscape });
+        }
+        let scalar = match parse_escape(tokens, start) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        match char::from_u32(scalar) {
+            Some(character) => {
+                output.push(character);
+                Ok(8)
+            }
+            None => Err(MorseError { token: start, reason: MorseErrorKind::InvalidScalar }),
+        }
+    } else if token == WORD {
+        output.push(' ');
+        Ok(1)
+    } else {
+        match letter(token) {
+            Some(character) => {
+                append_decoded_letter(output, character, profile);
+                Ok(1)
+            }
+            None => Err(MorseError { token: index + 1, reason: MorseErrorKind::UnknownToken }),
+        }
+    }
+}
+
 /// Decode Morse tokens, rejecting malformed codes and invalid Unicode scalars.
 #[total]
 pub fn decode(text: &str, profile: Profile) -> Result<String, MorseError>
@@ -258,30 +301,10 @@ pub fn decode(text: &str, profile: Profile) -> Result<String, MorseError>
     let mut index = 0;
     for _step in 0..tokens.len() {
         if index >= tokens.len() { break; }
-        let token = tokens[index].as_str();
-        if token == ESCAPE {
-            let start = index + 1;
-            if tokens.len() - index - 1 < 7 {
-                return Err(MorseError { token: start, reason: MorseErrorKind::IncompleteEscape });
-            }
-            let scalar = match parse_escape(&tokens, start) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            index += 7;
-            match char::from_u32(scalar) {
-                Some(character) => output.push(character),
-                None => return Err(MorseError { token: start, reason: MorseErrorKind::InvalidScalar }),
-            }
-        } else if token == WORD {
-            output.push(' ');
-        } else {
-            match letter(token) {
-                Some(character) => append_decoded_letter(&mut output, character, profile),
-                None => return Err(MorseError { token: index + 1, reason: MorseErrorKind::UnknownToken }),
-            }
+        match decode_unit(&mut output, &tokens, index, profile) {
+            Ok(used) => index += used,
+            Err(error) => return Err(error),
         }
-        index += 1;
     }
     Ok(output)
 }
