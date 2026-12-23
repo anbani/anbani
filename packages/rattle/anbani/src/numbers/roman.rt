@@ -7,7 +7,7 @@ use super::Error;
 
 ghost { use Rattle.anbani.specs.Numbers as numbers };
 ghost { use Rattle.anbani.specs.LetterNumbers as letters };
-ghost { from Rattle.core.specs.Text.Utf8 use Encodes };
+ghost { from Rattle.core.specs.Text.Utf8 use Encodes, encode_all };
 
 const ADDITIVE: [(u16, &str); 13] = [
     (1000, "M"),
@@ -41,13 +41,37 @@ pub fn to_roman(n: i64) -> Result<String, Error>
     };
     let mut out = String::new();
     for &(value, symbol) in &ADDITIVE {
-        for _repeat in 0..3999 {
-            if rest < value { break; }
-            rest -= value;
-            out.push_str(symbol);
-        }
+        let count = rest / value;
+        rest %= value;
+        out.push_str(&symbol.repeat(usize::from(count)));
     }
     Ok(out)
+}
+
+#[total]
+fn consume<'a>(text: &'a str, symbol: &str) -> (u16, &'a str)
+    ensures { (result.0, result.1.now) ≡ numbers.roman_consume 4 text.now symbol.now }
+    ensures bound { result.0 ≤ 4 }
+{
+    let mut rest = text;
+    let mut count = 0u16;
+    for _repeat in 0u16..4 {
+        let Some(next) = rest.strip_prefix(symbol) else { break; };
+        rest = next;
+        count += 1;
+    }
+    (count, rest)
+}
+
+#[total]
+fn encode_chars(chars: &[char]) -> String
+    ensures { result ≡ encode_all chars.now }
+{
+    let mut out = String::new();
+    for c in chars {
+        out.push(*c);
+    }
+    out
 }
 
 /// Read a Roman numeral (either case) back; only the canonical spelling `to_roman` writes is accepted (IIII and
@@ -62,15 +86,17 @@ pub fn from_roman(text: &str) -> Result<u16, Error>
           elim result [ Ok value ↦ Some value | Err _ ↦ None ] ≡ numbers.roman_decode (letters.trim chars)
     }
 {
-    let upper = text.trim().to_ascii_uppercase();
+    let chars = crate::bicameral::characters(text);
+    let start = crate::letter_numbers::trim_front(&chars);
+    let remaining = &chars[start..];
+    let end = crate::letter_numbers::trim_back(remaining);
+    let upper = encode_chars(&remaining[..end]).to_ascii_uppercase();
     let mut rest = upper.as_str();
     let mut total: u16 = 0;
     for &(value, symbol) in &ADDITIVE {
-        for _repeat in 0..upper.len() {
-            let Some(r) = rest.strip_prefix(symbol) else { break; };
-            rest = r;
-            total = total.saturating_add(value);
-        }
+        let (count, next) = consume(rest, symbol);
+        rest = next;
+        total = total.saturating_add(count.saturating_mul(value));
     }
     if !rest.is_empty() || total == 0 || to_roman(i64::from(total))? != upper {
         return not_a_number(text, "not a canonical Roman numeral (1–3999)");

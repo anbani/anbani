@@ -2,10 +2,12 @@
 from Prim.Native.Nat use zero, suc
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, not, take, true,
-    ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌||◌, ◌∷◌
+    ℕ, ◌≤◌, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌||◌, ◌∷◌
 from native.List use get_or
 from Rattle.anbani.specs.NumbersData use below_20, vigesimal, hundreds, scales, roman
 from Rattle.anbani.specs.Morse use same, prefix
+from Rattle.core.specs.Text.Str use repeated, in_uppercase
+from Rattle.core.specs.Text.Utf8 use encode_all
 
 abbrev pub i : List ℕ
 i = [ 225, 131, 152 ]
@@ -98,21 +100,6 @@ cardinal_part part last = elim part.1 [
     | Some stem ↦ scale_head part.0 stem ++ cond last i []
 ]
 
-abbrev pub render_cardinal : List (ℕ × Option (List ℕ)) → List ℕ
-render_cardinal [] = []
-render_cardinal (part ∷ rest) =
-    cond (eqb (length rest) 0) (cardinal_part part true)
-        (cardinal_part part false ++ [ 32 ] ++ render_cardinal rest)
-
-abbrev pub cardinal_from : ℕ → List (ℕ × List ℕ) → List ℕ
-cardinal_from n rows = cond (eqb n 0) (cardinal_below_1000 0) (render_cardinal (parts_from n rows))
-
-abbrev pub cardinal : ℕ → Bool → Option (List ℕ)
-cardinal magnitude negative =
-    cond (leb magnitude 999999999999999999)
-      (Some (cond (eqb magnitude 0) (get_or below_20 0 [])
-        ((cond negative minus []) ++ cardinal_from magnitude scales))) None
-
 abbrev pub ends : List ℕ → List ℕ → Bool
 ends text suffix = leb (length suffix) (length text) &&
     same (drop (length text - length suffix) text) suffix
@@ -157,17 +144,26 @@ ordinal_part part last = cond last
     (elim part.1 [ None ↦ ordinal_below_1000 part.0 | Some stem ↦ ordinal_scale part.0 stem ])
     (cardinal_part part false)
 
-abbrev pub render_ordinal : List (ℕ × Option (List ℕ)) → List ℕ
-render_ordinal [] = []
-render_ordinal (part ∷ rest) =
-    cond (eqb (length rest) 0) (ordinal_part part true)
-        (ordinal_part part false ++ [ 32 ] ++ render_ordinal rest)
-
-abbrev pub ordinal_from : ℕ → List (ℕ × List ℕ) → List ℕ
-ordinal_from n rows = render_ordinal (parts_from n rows)
+abbrev pub render_one : Bool → (ℕ × Option (List ℕ)) → Bool → List ℕ
+render_one ordinal part last = cond ordinal (ordinal_part part last) (cardinal_part part last)
 
 abbrev pub render_parts : Bool → List (ℕ × Option (List ℕ)) → List ℕ
-render_parts ordinal = cond ordinal render_ordinal render_cardinal
+render_parts _ [] = []
+render_parts ordinal (part ∷ rest) =
+    cond (eqb (length rest) 0) (render_one ordinal part true)
+        (render_one ordinal part false ++ [ 32 ] ++ render_parts ordinal rest)
+
+abbrev pub cardinal_from : ℕ → List (ℕ × List ℕ) → List ℕ
+cardinal_from n rows = cond (eqb n 0) (cardinal_below_1000 0) (render_parts false (parts_from n rows))
+
+abbrev pub cardinal : ℕ → Bool → Option (List ℕ)
+cardinal magnitude negative =
+    cond (leb magnitude 999999999999999999)
+      (Some (cond (eqb magnitude 0) (get_or below_20 0 [])
+        ((cond negative minus []) ++ cardinal_from magnitude scales))) None
+
+abbrev pub ordinal_from : ℕ → List (ℕ × List ℕ) → List ℕ
+ordinal_from n rows = render_parts true (parts_from n rows)
 
 abbrev pub ordinal : ℕ → Option (List ℕ)
 ordinal n =
@@ -213,37 +209,44 @@ lari_words magnitude negative =
     (cond (ltb 0 fraction)
       ((cond (ltb 0 whole) and []) ++ cardinal_from fraction scales ++ tetri) [])
 
-abbrev pub roman_from : ℕ → ℕ → List (ℕ × List ℕ) → List ℕ
-roman_from zero _ _ = []
-roman_from (suc _) _ [] = []
-roman_from (suc fuel) n (entry ∷ rest) =
-    cond (leb entry.0 n)
-      (entry.1 ++ roman_from fuel (n - entry.0) (entry ∷ rest))
-      (roman_from fuel n rest)
+abbrev pub roman_from : ℕ → List (ℕ × List ℕ) → List ℕ
+roman_from _ [] = []
+roman_from n (entry ∷ rest) =
+    repeated (n / entry.0) entry.1 ++ roman_from (n % entry.0) rest
 
 abbrev pub roman_encode : ℕ → Option (List ℕ)
 roman_encode n =
-    cond (leb 1 n && leb n 3999) (Some (roman_from (n + 13) n roman)) None
+    cond (leb 1 n && leb n 3999) (Some (roman_from n roman)) None
 
-abbrev pub roman_upper : List ℕ → List ℕ
-roman_upper [] = []
-roman_upper (b ∷ rest) =
-    (cond (leb 97 b && leb b 122) (b - 32) b) ∷ roman_upper rest
+abbrev pub roman_consume : ℕ → List ℕ → List ℕ → ℕ × List ℕ
+roman_consume zero text _ = (0, text)
+roman_consume (suc fuel) text symbol =
+    cond (prefix symbol text)
+      (let later = roman_consume fuel (drop (length symbol) text) symbol in
+       (1 + later.0, later.1))
+      (0, text)
 
-abbrev pub roman_read : ℕ → List ℕ → List (ℕ × List ℕ) → Option ℕ
-roman_read zero text _ = cond (eqb (length text) 0) (Some 0) None
-roman_read (suc _) [] _ = Some 0
-roman_read (suc _) (_ ∷ _) [] = None
-roman_read (suc fuel) text (entry ∷ rest) =
-    cond (prefix entry.1 text)
-      (elim (roman_read fuel (drop (length entry.1) text) (entry ∷ rest)) [
-        Some value ↦ Some (entry.0 + value) | None ↦ None
-      ]) (roman_read fuel text rest)
+abbrev pub roman_sum : List (ℕ × List ℕ) → ℕ
+roman_sum [] = 0
+roman_sum (entry ∷ rest) = entry.0 + roman_sum rest
+
+abbrev pub roman_valid_rows : List (ℕ × List ℕ) → Type 0
+roman_valid_rows [] = ⊤
+roman_valid_rows (entry ∷ rest) = (1 ≤ entry.0) × roman_valid_rows rest
+
+abbrev pub roman_add : ℕ → Option ℕ → Option ℕ
+roman_add n result = elim result [ Some value ↦ Some (n + value) | None ↦ None ]
+
+abbrev pub roman_read : List ℕ → List (ℕ × List ℕ) → Option ℕ
+roman_read text [] = cond (eqb (length text) 0) (Some 0) None
+roman_read text (entry ∷ rest) =
+    let removed = roman_consume 4 text entry.1 in
+    roman_add (entry.0 * removed.0) (roman_read removed.1 rest)
 
 abbrev pub roman_decode : List ℕ → Option ℕ
-roman_decode text =
-    let upper = roman_upper text in
-    elim (roman_read (length upper + 13) upper roman) [
+roman_decode chars =
+    let upper = in_uppercase (encode_all chars) in
+    elim (roman_read upper roman) [
       Some value ↦ elim (roman_encode value) [
         Some encoded ↦ cond (same upper encoded) (Some value) None
         | None ↦ None

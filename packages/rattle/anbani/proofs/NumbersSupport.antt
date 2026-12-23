@@ -16,10 +16,3 @@ scale-facts (suc (suc zero)) _ = (omega, refl, refl)
 scale-facts (suc (suc (suc zero))) _ = (omega, refl, refl)
 scale-facts (suc (suc (suc (suc zero)))) _ = (omega, refl, refl)
 scale-facts (suc (suc (suc (suc (suc more))))) bound = absurd (omega only bound)
-
-pub month-bound : (year month : ℕ) → numbers.month_length year month ≤ 31
-month-bound year month = grind
-
-pub prior-months-bound : (year month : ℕ) → numbers.prior_months year month ≤ 31 * month
-prior-months-bound year zero = omega
-prior-months-bound year (suc n) = omega (month-bound year (suc n), prior-months-bound year n)

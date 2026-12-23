@@ -95,7 +95,7 @@ fn trim_space(character: char) -> bool
 }
 
 #[total]
-fn trim_front(chars: &[char]) -> usize
+pub(crate) fn trim_front(chars: &[char]) -> usize
     ensures { result ≤ length chars.now }
     ensures { drop result chars.now ≡ letters.trim_front chars.now }
 {
@@ -108,7 +108,7 @@ fn trim_front(chars: &[char]) -> usize
 }
 
 #[total]
-fn trim_back(chars: &[char]) -> usize
+pub(crate) fn trim_back(chars: &[char]) -> usize
     ensures { result ≤ length chars.now }
     ensures { take result chars.now ≡ reverse (letters.trim_front (reverse chars.now)) }
 {

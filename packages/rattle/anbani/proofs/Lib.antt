@@ -16,6 +16,10 @@ use Rattle.anbani.specs.Legacy as legacy
 use Rattle.anbani.specs.Normalize as normalization
 use Rattle.anbani.specs.Art as art
 use Rattle.anbani.specs.Phon as phon
+use Rattle.anbani.specs.Numbers as numbers
+from Rattle.anbani.specs.NumbersData use scales, roman
+use Rattle.anbani.crate.proofs.NumbersSupport as number_proof
+from Rattle.anbani.crate.contracts {𝓁} use numbers-cardinal-SCALES-value
 from RattleGenerated.Prelude use not
 from Rattle.anbani.specs.LetterNumbersData use ten_thousand
 from RattleGenerated.Prelude use leb
@@ -41,9 +45,9 @@ from Rattle.anbani.crate.contracts {𝓁} use generated-alphabet-TABLES-value, g
 from Rattle.core.contracts {𝓁} use str-RefStr-Value as Text
 from Rattle.core.specs.Text.Utf8 use encode, byte_at
 from native.List use take, get_or, get_elem?, get_elem?-eq-get_or, get_or-map, get_or-map_of_lt,
-    get_or-eq_default, length, length-map, drop, drop-take, map-drop, lengths, elements, length-append, drop_left, drop-drop, length-drop, take-suc, take-length, drop-length, set-eq-take-append-cons-drop
+    get_or-eq_default, drop-eq-get_or-cons, length, length-map, drop, drop-take, map-drop, lengths, elements, length-append, drop_left, drop-drop, length-drop, take-suc, take-length, drop-length, set-eq-take-append-cons-drop
 from std.List use List, map, []
-from std.Option use none, some
+from std.Option use Option, none, some
 from std.Logic use inl, inr
 from std.Path use ap, refl, ◌∙◌
 from Rattle.anbani.crate.proofs.Support use
@@ -1760,6 +1764,10 @@ art-sample-loop-c-preserved known =
     subst (alphabet.ByteAccumulator mapper known.args.text.now after) (sym actual)
         (bytes-step mapper known.args.text.now before output c after known.loop-c.invariant grind)
 
+sample-tail : (chars : List ℕ) → ¬ (chars ≡ []) → art.sample chars ≡ art.sample_tail chars
+sample-tail [] different = absurd (different refl)
+sample-tail (_ ∷ _) _ = refl
+
 pub art-sample-returns : needs.art-sample-returns-goal
 art-sample-returns known chars encoded =
     let mapper : ℕ → List ℕ = λ c. encode 4347 ++ encode c in
@@ -1769,10 +1777,11 @@ art-sample-returns known chars encoded =
         empty known.loop-c.invariant in
     let exact = known.push-3.ensures.value ∙
         ap (λ bs. bs ++ encode 4347) (bytes-finish mapper known.args.text.now output finished chars encoded) in
-    elim chars [
-      | [] ↦ absurd (grind (encoded.1, known.if-is_empty.is, known.is_empty.ensures.value))
-      | c ∷ rest ↦ exact
-    ]
+    let nonempty : ¬ (chars ≡ []) =
+        λ empty_chars.
+            let bytes : known.args.text.now ≡ [] = encoded.1 ∙ ap encode_all empty_chars in
+            grind (bytes, known.if-is_empty.is, known.is_empty.ensures.value) in
+    exact ∙ sym (sample-tail chars nonempty)
 
 pub normalize-modernise-loop-_step-preserved : needs.normalize-modernise-loop-_step-preserved-goal
 normalize-modernise-loop-_step-preserved known =
@@ -1788,7 +1797,8 @@ normalize-modernise-loop-_step-preserved known =
     let found = (text_eq-eq pair (take (length pair) before)).1 (sym matched) in
     let cut : after ≡ drop (length pair) before = grind in
     let part : before ≡ byte_at before 0 ∷ drop 1 before = grind in
-    let shorter : length after < length before = omega (ap length cut, length-drop (length pair) before, known.if-is_empty.is, known.is_empty.ensures.value) in
+    let positive : 0 < length before = grind in
+    let shorter : length after < length before = omega (ap length cut, length-drop (length pair) before, positive) in
     let emitted : normalization.modernise (suc fuel) before ≡
         encode 4323 ++ normalization.modernise fuel after =
         grind (part, found, cut) in
@@ -1852,4 +1862,70 @@ normalize-modernise-returns known =
             let zeroed : length original - step ≡ 0 = omega in
             grind zeroed
         ] in
-    grind (done, known.loop-_step.invariant.1)
+    sym (append-nil known.loop-_step.modern) ∙
+        ap (λ bytes. known.loop-_step.modern ++ bytes) (sym done) ∙ known.loop-_step.invariant.1
+
+pub phon-fold-returns-then-is_letter_row : needs.phon-fold-returns-then-is_letter_row-goal
+phon-fold-returns-then-is_letter_row known =
+    let row = known.in-Some-find_index.field-0 in
+    let scalar_data = known.element-value-2.value in
+    let bytes = cell-bytes 1 row known.element-value.value scalar_data
+        (omega) known.element-value.is (grind) known.element-value-2.is in
+    let values : known.deref.result.now ≡ characters_of (get_or (get_or tables 1 []) row []) =
+        grind (bytes, known.characters.ensures.value, known.deref.ensures.value) in
+    let actual : known.copied.result ≡ phon.first (known.deref.result.now) =
+        grind (known.first.ensures.value, known.copied.ensures.value) in
+    let head : known.loop-script.script-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new = grind in
+    let found : alphabet.find known.in-Some.field-0.now known.args.c ≡ some row = grind in
+    let is_letter : phon.letter_row row ≡ true = grind in
+    let hit : phon.fold_in known.args.c known.loop-script.script-iterator ≡
+        phon.first (characters_of (get_or (get_or tables 1 []) row [])) = grind (head, found, is_letter) in
+    actual ∙ ap phon.first values ∙ sym hit ∙ known.loop-script.invariant
+
+scales-model : map code-row numbers-cardinal-SCALES-value ≡ scales
+scales-model = refl
+
+pub numbers-cardinal-parts-loop-index-preserved : needs.numbers-cardinal-parts-loop-index-preserved-goal
+numbers-cardinal-parts-loop-index-preserved known =
+    let index = known.loop-index.index in
+    let rest = known.loop-index.rest in
+    let row = known.element-value.value in
+    let output = known.loop-index.out in
+    let multiplier = known.multiplier.result in
+    let remainder = known.rest.result in
+    let suffix = mapped-suffix numbers-cardinal-SCALES-value scales code-row scales-model index row known.element-value.is in
+    let picked : get_or scales index (0, []) ≡ code-row row =
+        grind (suffix, drop-eq-get_or-cons scales index (0, []) (omega)) in
+    let facts = number_proof.scale-facts index (omega) in
+    let positive : 0 < row.0 = grind (picked, facts.0) in
+    let next_limit : numbers.scale_limit (drop (suc index) scales) ≡ row.0 = grind (facts.2, picked) in
+    let advance : (index + 1) % address_space known.target ≡ suc index =
+        mod-eq_of_lt (omega only (known.loop-index-test.is, known.len.range)) ∙ (omega) in
+    let remaining = numbers.parts_from remainder (drop (suc index) scales) in
+    let item : ℕ × Option (List ℕ) = (multiplier, some row.1.now) in
+    let added : known.if-multiplier-gt0.out ++ remaining ≡ output ++ numbers.parts_from rest (drop index scales) =
+        elim known.if-multiplier-gt0.branch [
+          | inl pushed ↦
+            let state : known.if-multiplier-gt0.out ≡ output ++ [ item ] = grind in
+            let later : numbers.parts_from rest (drop index scales) ≡ item ∷ remaining =
+                grind (suffix, known.multiplier.is, known.rest.is, pushed.if-multiplier-gt0.is) in
+            ap (λ xs. xs ++ remaining) state ∙ append_assoc output [ item ] remaining ∙ ap (λ xs. output ++ xs) (sym later)
+          | inr skipped ↦
+            let later : numbers.parts_from rest (drop index scales) ≡ remaining =
+                grind (suffix, known.multiplier.is, known.rest.is, skipped.if-multiplier-gt0.is) in
+            grind (later, skipped.out-is)
+        ] in
+    let bound : remainder < row.0 = grind (known.rest.is, positive) in
+    (grind (bound, next_limit, advance),
+      ap (λ i. known.if-multiplier-gt0.out ++ numbers.parts_from remainder (drop i scales)) advance ∙
+        added ∙ known.loop-index.invariant.1)
+
+pub numbers-cardinal-positive_words-returns : needs.numbers-cardinal-positive_words-returns-goal
+numbers-cardinal-positive_words-returns known =
+    let output = known.loop-index.out in
+    let parts = known.parts-parts.result in
+    let empty : drop known.loop-index.index parts ≡ [] =
+        grind (length-drop known.loop-index.index parts, known.loop-index-test.is) in
+    sym (append-nil output) ∙
+        ap (λ remaining. output ++ numbers.render_parts known.args.ordinal remaining) (sym empty) ∙
+        known.loop-index.invariant.1

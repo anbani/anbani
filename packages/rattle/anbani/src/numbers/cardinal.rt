@@ -138,6 +138,22 @@ pub(crate) fn scale_head(multiplier: u16, stem: &str) -> String
 }
 
 #[total]
+fn render_part(part: Part, ordinal: bool, final_part: bool) -> String
+    ensures { result ≡ numbers.render_one ordinal part final_part }
+{
+    match part.stem {
+        Some(stem) if ordinal && final_part => ordinal_scale(part.value, stem),
+        Some(stem) => {
+            let mut word = scale_head(part.value, stem);
+            if final_part { word.push('ი'); }
+            word
+        },
+        None if ordinal && final_part => ordinal_below_1000(part.value),
+        None => below_1000(part.value),
+    }
+}
+
+#[total]
 pub(crate) fn positive_words(n: u64, ordinal: bool) -> String
     requires { 1 ≤ n × n ≤ 999999999999999999 }
     ensures { result ≡ numbers.render_parts ordinal (numbers.parts_from n numeral_data.scales) }
@@ -146,17 +162,8 @@ pub(crate) fn positive_words(n: u64, ordinal: bool) -> String
     let last = parts.len().saturating_sub(1);
     let mut out = String::new();
     for index in 0..parts.len() {
-        let part = parts[index];
         let final_part = index == last;
-        match part.stem {
-            Some(stem) if ordinal && final_part => out.push_str(&ordinal_scale(part.value, stem)),
-            Some(stem) => {
-                out.push_str(&scale_head(part.value, stem));
-                if final_part { out.push('ი'); }
-            }
-            None if ordinal && final_part => out.push_str(&ordinal_below_1000(part.value)),
-            None => out.push_str(&below_1000(part.value)),
-        }
+        out.push_str(&render_part(parts[index], ordinal, final_part));
         if !final_part { out.push(' '); }
     }
     out

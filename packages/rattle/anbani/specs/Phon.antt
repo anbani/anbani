@@ -8,7 +8,7 @@ from Rattle.core.specs.Text.Characters use characters_of
 abbrev pub letter_row : ℕ → Bool
 letter_row row = leb row 42 || (leb 45 row && leb row 47)
 
-abbrev first : List ℕ → Option ℕ
+abbrev pub first : List ℕ → Option ℕ
 first [] = None
 first (c ∷ _) = Some c
 
