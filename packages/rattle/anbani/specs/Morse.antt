@@ -5,7 +5,7 @@ from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb,
     not, take, true, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌/◌, ◌||◌, ◌∷◌
 from Rattle.core.specs.Text.Utf8 use encode as utf8, encode_all
-from Rattle.core.specs.Text.Characters use characters_of
+from Rattle.core.specs.Text.Characters use characters_of, first_character
 from Rattle.core.specs.Traits.Cmp use text_eq
 from Rattle.anbani.specs.MorseData use digits, direct, escape, laz, laz_reverse, word
 from native.List use get_or
@@ -61,12 +61,35 @@ join [] = []
 join (token ∷ []) = token
 join (token ∷ next ∷ rest) = token ++ [ 32 ] ++ join (next ∷ rest)
 
+abbrev pub append_one : List ℕ → List ℕ → List ℕ
+append_one [] token = token
+append_one (b ∷ rest) token = (b ∷ rest) ++ [ 32 ] ++ token
+
 abbrev pub append_tokens : List ℕ → List (List ℕ) → List ℕ
-append_tokens [] tokens = join tokens
-append_tokens output tokens = join (output ∷ tokens)
+append_tokens output [] = output
+append_tokens output (token ∷ rest) = append_tokens (append_one output token) rest
+
+-- The longest-first encoder searches the canonical UTF-8 spellings at the
+-- byte boundary of the current scalar. This matches string-prefix semantics.
+abbrev pub laz_bytes : List ℕ → List (List ℕ × ℕ) → Option (ℕ × List ℕ)
+laz_bytes _ [] = None
+laz_bytes bytes (entry ∷ rest) =
+    cond (not (eqb (length entry.0) 0) && same (take (length entry.0) bytes) entry.0)
+        (Some (entry.1, drop (length entry.0) bytes)) (laz_bytes bytes rest)
+
+abbrev pub encode_byte_tokens : ℕ → Bool → List ℕ → List (List ℕ)
+encode_byte_tokens zero _ _ = []
+encode_byte_tokens (suc _) _ [] = []
+encode_byte_tokens (suc fuel) latin (b ∷ bytes) =
+    elim (cond latin (laz_bytes (b ∷ bytes) laz) None) [
+      Some hit ↦ tokens_of hit.0 ++ encode_byte_tokens fuel latin hit.1
+      | None ↦ let c = first_character (b ∷ bytes) in
+          tokens_of c ++ encode_byte_tokens fuel latin (drop (length (utf8 c)) (b ∷ bytes))
+    ]
 
 abbrev pub encode : Bool → List ℕ → List ℕ
-encode latin chars = join (encode_tokens (length chars) latin chars)
+encode latin chars =
+    let bytes = encode_all chars in append_tokens [] (encode_byte_tokens (length bytes) latin bytes)
 
 abbrev pub is_space : ℕ → Bool
 is_space c =
@@ -123,13 +146,13 @@ decode_tokens (suc fuel) latin (token ∷ rest) =
       (cond (leb 7 (length rest))
         (elim (parse_decimal 0 (take 7 rest)) [
           Some scalar ↦ cond (scalar_valid scalar)
-                (prepend [ scalar ] (decode_tokens fuel latin (drop 7 rest))) None
+                (prepend (utf8 scalar) (decode_tokens fuel latin (drop 7 rest))) None
           | None ↦ None
         ]) None)
       (cond (same token word)
         (prepend [ 32 ] (decode_tokens fuel latin rest))
         (elim (scalar_in token direct) [
-          Some scalar ↦ prepend (decoded_characters latin scalar) (decode_tokens fuel latin rest)
+          Some scalar ↦ prepend (decoded_letter latin scalar) (decode_tokens fuel latin rest)
           | None ↦ None
         ]))
 
@@ -139,7 +162,7 @@ decode_chars latin characters =
 
 abbrev pub decode : Bool → List ℕ → Option (List ℕ)
 decode latin characters =
-    elim (decode_chars latin characters) [ Some chars ↦ Some (encode_all chars) | None ↦ None ]
+    decode_chars latin characters
 
 -- Laz Latin canonicalization: longest spellings use the single canonical
 -- reverse spelling. Other Unicode characters survive through escape tokens.
