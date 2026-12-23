@@ -129,20 +129,23 @@ key_stop (suc fuel) cs key final i offset =
       not (final && eqb (offset + 1) (length key)) && abbreviation_at cs key (i - offset))
     || key_stop fuel cs key final i (offset + 1)
 
-abbrev pub abbr_in : List ℕ → ℕ → ℕ → List (List ℕ × Bool) → Bool
-abbr_in _ _ _ [] = false
-abbr_in cs lower i (entry ∷ rest) =
-    let key = alphabet.convert_chars 1 lower (characters_of entry.0) in
-    key_stop (length key) cs key entry.1 i 0 || abbr_in cs lower i rest
+abbrev pub converted_keys : ℕ → List (List ℕ × Bool) → List (List ℕ × Bool)
+converted_keys lower [] = []
+converted_keys lower (entry ∷ rest) =
+    (alphabet.convert_chars 1 lower (characters_of entry.0), entry.1) ∷ converted_keys lower rest
 
-abbrev pub mask_from : ℕ → List ℕ → ℕ → ℕ → List Bool
-mask_from zero _ _ _ = []
-mask_from (suc fuel) cs lower i =
-    (eqb (get_or cs i 0) 46 && abbr_in cs lower i abbreviations)
-      ∷ mask_from fuel cs lower (i + 1)
+abbrev pub key_hit_in : List ℕ → ℕ → List (List ℕ × Bool) → Bool
+key_hit_in _ _ [] = false
+key_hit_in cs i (entry ∷ rest) =
+    key_stop (length entry.0) cs entry.0 entry.1 i 0 || key_hit_in cs i rest
+
+abbrev pub mask_from_keys : ℕ → List ℕ → ℕ → List (List ℕ × Bool) → List Bool
+mask_from_keys zero _ _ _ = []
+mask_from_keys (suc fuel) cs i keys =
+    (eqb (get_or cs i 0) 46 && key_hit_in cs i keys) ∷ mask_from_keys fuel cs (i + 1) keys
 
 abbrev pub abbreviation_mask : List ℕ → ℕ → List Bool
-abbreviation_mask cs lower = mask_from (length cs) cs lower 0
+abbreviation_mask cs lower = mask_from_keys (length cs) cs 0 (converted_keys lower abbreviations)
 
 abbrev pub capitalise : List ℕ → ℕ → ℕ → ℕ → List ℕ
 capitalise cs at lower upper =

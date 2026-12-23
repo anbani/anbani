@@ -5,7 +5,10 @@ from Rattle.anbani.crate.given {𝓁} use
     script-in_ranges-given, script-classify_mask-given,
     alphabet-find_in-given, alphabet-convert_unicameral-given,
     bicameral-characters-given, bicameral-skip-given, bicameral-key_stop-given,
-    convert-canonical-given, convert-source-given, convert-style-given
+    convert-canonical-given, convert-source-given, convert-style-given,
+    convert-versioned-given, convert-table_index-given,
+    bicameral-abbreviation_stops-given, bicameral-sentence_capitals-given,
+    bicameral-verse_capitals-given, bicameral-render-given
 use Rattle.anbani.specs as specs
 use Rattle.anbani.specs.Alphabet as alphabet
 use Rattle.anbani.specs.Bicameral as bicameral
@@ -13,7 +16,10 @@ use Rattle.anbani.specs.Convert as conversion
 from Rattle.core.specs.Text.Characters use characters_of
 from Rattle.core.specs.Text.Utf8 use IsUtf8
 from Prim.Native.Nat use ◌≤◌, ◌-◌
-from native.List use length
+from native.List use length, drop
+from Rattle.anbani.specs.AlphabetData use keys
+from Rattle.anbani.specs.Abbreviations use abbreviations
+from std.Bool use ◌||◌
 from std.List use map, ◌++◌
 from std.Path use ◌≡◌
 
@@ -97,4 +103,59 @@ convert-style = record {
     loop-entry = λ now.
         conversion.style_in now.key.now (map (λ entry. (entry.0.now, entry.1, entry.2)) now.entry-iterator) ≡
             conversion.style now.args.name.now;
+}
+
+abbrev pub convert-versioned : convert-versioned-given
+convert-versioned = record {
+    loop-entry = λ now.
+        conversion.alias_in now.args.name.now (map (λ entry. (entry.0.now, entry.1.now)) now.entry-iterator) ≡
+            conversion.versioned now.args.name.now;
+}
+
+abbrev pub convert-table_index : convert-table_index-given
+convert-table_index = record {
+    loop-index = λ now.
+        conversion.table_in now.args.name.now now.index (drop now.index keys) ≡
+            conversion.table_index now.args.name.now;
+}
+
+abbrev pub bicameral-abbreviation_stops : bicameral-abbreviation_stops-given
+bicameral-abbreviation_stops = record {
+    loop-entry = λ now.
+        now.keys ++ bicameral.converted_keys now.args.lower
+            (map (λ entry. (entry.0.now, entry.1)) now.entry-iterator) ≡
+        bicameral.converted_keys now.args.lower abbreviations;
+    loop-i = λ now.
+        (length now.mask ≡ now.i) ×
+        (now.keys ≡ bicameral.converted_keys now.args.lower abbreviations) ×
+        (now.mask ++ bicameral.mask_from_keys (length now.args.cs.now - now.i) now.args.cs.now now.i now.keys ≡
+            bicameral.abbreviation_mask now.args.cs.now now.args.lower);
+    loop-entry-then-cs-eq46 = λ now.
+        (now.hit || bicameral.key_hit_in now.args.cs.now now.i now.entry-iterator) ≡
+            bicameral.key_hit_in now.args.cs.now now.i now.keys;
+}
+
+abbrev pub bicameral-sentence_capitals : bicameral-sentence_capitals-given
+bicameral-sentence_capitals = record {
+    loop-_step = λ now.
+        bicameral.sentence_caps_from (length now.args.cs.old - now._step) now.cs.old now.args.abbr.now
+            now.i now.args.lower now.args.upper ≡
+        bicameral.sentence_caps_from (length now.args.cs.old) now.args.cs.old now.args.abbr.now
+            0 now.args.lower now.args.upper;
+}
+
+abbrev pub bicameral-verse_capitals : bicameral-verse_capitals-given
+bicameral-verse_capitals = record {
+    loop-i = λ now.
+        bicameral.verse_caps_from (length now.args.cs.old - now.i) now.cs.old now.i now.args.lower now.args.upper ≡
+        bicameral.verse_caps_from (length now.args.cs.old) now.args.cs.old 0 now.args.lower now.args.upper;
+}
+
+abbrev pub bicameral-render : bicameral-render-given
+bicameral-render = record {
+    loop-_step = λ now.
+        (now._step ≤ now.i) × (now.i ≤ length now.args.cs.now) ×
+        (now.output ++ bicameral.finish now.args.lower now.args.upper now.args.apostrophe
+            (drop now.i now.args.cs.now) ≡
+            bicameral.finish now.args.lower now.args.upper now.args.apostrophe now.args.cs.now);
 }

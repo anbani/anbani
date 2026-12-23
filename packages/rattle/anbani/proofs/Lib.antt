@@ -6,16 +6,19 @@ use Rattle.anbani.crate.needs {𝓁} as needs
 use Rattle.anbani.specs as specs
 use Rattle.anbani.specs.Alphabet as alphabet
 use Rattle.anbani.specs.Bicameral as bicameral
+use Rattle.anbani.specs.Convert as conversion
 from Rattle.core.specs.Text.Characters use characters_of
 from Rattle.core.specs.Lemmas.Text.Characters use characters_back, has_its_characters
 from Rattle.core.specs.Text.Utf8 use IsUtf8, AreScalars
+from Rattle.core.specs.Lemmas.Text.Utf8 use utf8_after
+from Rattle.core.specs.Lemmas.Text.Str use test_out
 from std.List use append-nil, append_assoc, ◌++◌, ◌∷◌
 from Rattle.anbani.specs.AlphabetData use tables
 from Rattle.anbani.crate.contracts {𝓁} use generated-alphabet-TABLES-value
 from Rattle.core.contracts {𝓁} use str-RefStr-Value as Text
 from Rattle.core.specs.Text.Utf8 use encode
 from native.List use get_or, get_elem?, get_elem?-eq-get_or, get_or-map, get_or-map_of_lt,
-    get_or-eq_default, length, length-map
+    get_or-eq_default, length, length-map, drop-take, lengths, elements
 from std.List use List, map, []
 from std.Option use some
 from std.Logic use inl, inr
@@ -258,3 +261,79 @@ bicameral-letter_at-returns known =
 pub bicameral-capitalise-returns : needs.bicameral-capitalise-returns-goal
 bicameral-capitalise-returns known =
     grind (get_elem?-eq-get_or known.args.cs.old 0 {n = known.args.at} known.requires)
+
+pub bicameral-characters-loop-character-preserved : needs.bicameral-characters-loop-character-preserved-goal
+bicameral-characters-loop-character-preserved known =
+    let before = known.loop-character.character-iterator in
+    let after = known.borrow-next.new in
+    let c = known.in-Some.field-0 in
+    let output = known.loop-character.result in
+    let valid = known.loop-character.invariant.0 in
+    let first : IsFirst before c after = grind in
+    let (later, encoded_later, same) = encoded-first (characters_of before) before c after
+        (has_its_characters before valid) first in
+    let remaining = ap characters_of encoded_later.1 ∙ characters_back later encoded_later.0 in
+    (utf8_after c after first valid,
+        ap (λ made. made ++ characters_of after) known.push.ensures.value ∙
+        append_assoc output [ c ] (characters_of after) ∙
+        ap (λ rest. output ++ (c ∷ rest)) remaining ∙
+        ap (λ chars. output ++ chars) (sym same) ∙ known.loop-character.invariant.1)
+
+pub bicameral-sentence_at-returns-in-Some : needs.bicameral-sentence_at-returns-in-Some-goal
+bicameral-sentence_at-returns-in-Some known =
+    grind (get_elem?-eq-get_or known.args.cs.now 0, get_elem?-eq-get_or known.args.abbr.now false)
+
+pub bicameral-sentence_at-returns-in-Some-2 : needs.bicameral-sentence_at-returns-in-Some-2-goal
+bicameral-sentence_at-returns-in-Some-2 known =
+    grind (get_elem?-eq-get_or known.args.cs.now 0, get_elem?-eq-get_or known.args.abbr.now false)
+
+pub bicameral-sentence_at-returns-in-Some-3 : needs.bicameral-sentence_at-returns-in-Some-3-goal
+bicameral-sentence_at-returns-in-Some-3 known =
+    grind (get_elem?-eq-get_or known.args.cs.now 0, get_elem?-eq-get_or known.args.abbr.now false)
+
+pub bicameral-sentence_at-returns-in-Some-4 : needs.bicameral-sentence_at-returns-in-Some-4-goal
+bicameral-sentence_at-returns-in-Some-4 known =
+    grind (get_elem?-eq-get_or known.args.cs.now 0, get_elem?-eq-get_or known.args.abbr.now false)
+
+pub bicameral-sentence_at-returns : needs.bicameral-sentence_at-returns-goal
+bicameral-sentence_at-returns known =
+    grind (get_elem?-eq-get_or known.args.cs.now 0, get_elem?-eq-get_or known.args.abbr.now false)
+
+pub bicameral-abbreviation_at-returns-then-is_georgian : needs.bicameral-abbreviation_at-returns-then-is_georgian-goal
+bicameral-abbreviation_at-returns-then-is_georgian known =
+    grind (get_elem?-eq-get_or known.args.cs.now 0)
+
+pub bicameral-abbreviation_at-returns-then-is_georgian-2 : needs.bicameral-abbreviation_at-returns-then-is_georgian-2-goal
+bicameral-abbreviation_at-returns-then-is_georgian-2 known =
+    grind (get_elem?-eq-get_or known.args.cs.now 0)
+
+pub bicameral-abbreviation_at-returns : needs.bicameral-abbreviation_at-returns-goal
+bicameral-abbreviation_at-returns known =
+    grind (get_elem?-eq-get_or known.args.cs.now 0, drop-take known.args.start known.end.result known.args.cs.now)
+
+pub bicameral-key_stop-returns-then-abbreviation_at : needs.bicameral-key_stop-returns-then-abbreviation_at-goal
+bicameral-key_stop-returns-then-abbreviation_at known =
+    let key = known.args.key.now in
+    let offset = known.loop-offset.offset in
+    let fuel : length key - offset ≡ suc (length key - (offset + 1)) = omega in
+    grind (fuel, get_elem?-eq-get_or key 0 {n = offset})
+
+pub bicameral-key_stop-loop-offset-preserved : needs.bicameral-key_stop-loop-offset-preserved-goal
+bicameral-key_stop-loop-offset-preserved known =
+    let key = known.args.key.now in
+    let offset = known.loop-offset.offset in
+    let fuel : length key - offset ≡ suc (length key - (offset + 1)) = omega in
+    grind (fuel, get_elem?-eq-get_or key 0 {n = offset})
+
+pub convert-interpret-returns : needs.convert-interpret-returns-goal
+convert-interpret-returns known chars encoded =
+    let classification = known.classify-name.ensures.value chars encoded in
+    elim known.after-match-style.branch [
+      | inr way ↦ grind (classification, way.convert.ensures.value chars encoded)
+      | inl way ↦
+        let folded = way.convert_unicameral-folded.result in
+        let valid = test_out folded way.as_str.ensures.is_utf8 in
+        let encoded_folded = has_its_characters folded valid in
+        let proof = way.convert_to.ensures.value (characters_of folded) (grind encoded_folded) in
+        grind (classification, way.convert_unicameral-folded.ensures.value chars encoded, proof)
+    ]
