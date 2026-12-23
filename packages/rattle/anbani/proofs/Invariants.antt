@@ -9,6 +9,10 @@ from Rattle.anbani.crate.given {𝓁} use
     convert-versioned-given, convert-table_index-given,
     bicameral-abbreviation_stops-given, bicameral-sentence_capitals-given,
     bicameral-verse_capitals-given, bicameral-render-given
+from Rattle.anbani.crate.given {𝓁} use morse-tokens-given, morse-digit-given, morse-direct_code-given,
+    morse-letter-given, morse-append_decoded_letter-given, morse-laz_match-given, morse-encode-given, morse-decode-given
+use Rattle.anbani.specs.Morse as morse
+from Rattle.anbani.specs.MorseData use digits, direct, laz, laz_reverse
 use Rattle.anbani.specs as specs
 use Rattle.anbani.specs.Alphabet as alphabet
 use Rattle.anbani.specs.Bicameral as bicameral
@@ -158,4 +162,57 @@ bicameral-render = record {
         (now.output ++ bicameral.finish_from (length now.args.cs.now - now._step)
             now.args.lower now.args.upper now.args.apostrophe now.args.cs.now now.i ≡
             bicameral.finish now.args.lower now.args.upper now.args.apostrophe now.args.cs.now);
+}
+
+abbrev pub morse-tokens : morse-tokens-given
+morse-tokens = record {
+    loop-character = λ now.
+        IsUtf8 now.character-iterator ×
+        (now.result ++ morse.split_from now.current (characters_of now.character-iterator) ≡
+         morse.split (characters_of now.args.text.now));
+}
+
+abbrev pub morse-digit : morse-digit-given
+morse-digit = record {
+    loop-index = λ now.
+        morse.digit_in now.args.token.now now.index (drop now.index digits) ≡
+        morse.digit_in now.args.token.now 0 digits;
+}
+
+abbrev pub morse-direct_code : morse-direct_code-given
+morse-direct_code = record {
+    loop-index = λ now. morse.code_in now.args.character (drop now.index direct) ≡ morse.code_in now.args.character direct;
+}
+
+abbrev pub morse-letter : morse-letter-given
+morse-letter = record {
+    loop-index = λ now. morse.scalar_in now.args.token.now (drop now.index direct) ≡ morse.scalar_in now.args.token.now direct;
+}
+
+abbrev pub morse-append_decoded_letter : morse-append_decoded_letter-given
+morse-append_decoded_letter = record {
+    loop-index = λ now. morse.code_in now.args.scalar (drop now.index laz_reverse) ≡ morse.code_in now.args.scalar laz_reverse;
+}
+
+abbrev pub morse-laz_match : morse-laz_match-given
+morse-laz_match = record {
+    loop-index = λ now. morse.laz_bytes now.args.text.now (drop now.index laz) ≡ morse.laz_bytes now.args.text.now laz;
+}
+
+abbrev pub morse-encode : morse-encode-given
+morse-encode = record {
+    loop-_step = λ now.
+        (length now.rest.now ≤ length now.args.text.now - now._step) ×
+        (morse.append_tokens now.output (morse.encode_byte_tokens (length now.args.text.now - now._step)
+            now.args.profile.laz_latin now.rest.now) ≡
+         morse.append_tokens [] (morse.encode_byte_tokens (length now.args.text.now) now.args.profile.laz_latin now.args.text.now));
+}
+
+abbrev pub morse-decode : morse-decode-given
+morse-decode = record {
+    loop-_step = λ now.
+        (now._step ≤ now.index) × (now.index ≤ length now.tokens) ×
+        (morse.prepend now.output (morse.decode_tokens (length now.tokens - now._step)
+            now.args.profile.laz_latin (drop now.index now.tokens)) ≡
+         morse.decode_tokens (length now.tokens) now.args.profile.laz_latin now.tokens);
 }

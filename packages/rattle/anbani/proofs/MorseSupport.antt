@@ -3,6 +3,19 @@ from RattleGenerated.Prelude use Bool, List, None, Some, [], eqb, false, length,
     ◌&&◌, ◌||◌, ◌+◌, ◌∷◌, ◌≡◌
 use Rattle.anbani.specs.Morse as morse
 from Rattle.anbani.specs.MorseData use direct, digits, escape, word
+from Prim.Native.Nat use suc, zero, ◌<◌, ◌≤◌, ◌%◌, ◌/◌, ◌*◌
+from RattleGenerated.Prelude use ◌++◌
+from Rattle.core.specs.Text.Utf8 use AreScalars, IsScalar, byte_at, encode, encode_all
+from Rattle.core.specs.Text.Characters use characters_of, first_character
+from Rattle.core.specs.Lemmas.Text.Characters use characters_back
+from Rattle.core.specs.Lemmas.Text.Utf8 use encode_ascii, encode_length
+from native.List use get_or, length-append, drop_left, take-append_of_le
+from std.List use append_assoc, append-nil
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, sym, ◌∙◌
+from RattleGenerated.Prelude use Option, drop, take
+from native.Nat use div-add-mod', mod-lt
+from native.List use take-length
 
 abbrev pub signal_bytes : List ℕ → Bool
 signal_bytes [] = true
@@ -46,3 +59,309 @@ canonical-digits = refl
 
 pub canonical-separators : (signal escape && signal word && not (morse.same escape word)) ≡ true
 canonical-separators = refl
+
+
+bool-cases : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+bool-cases true = inl refl
+bool-cases false = inr refl
+
+abbrev InverseCheck : ℕ → Option ℕ → Bool
+InverseCheck expected actual =
+    elim actual [ Some found ↦ eqb expected found | None ↦ false ]
+
+checked-inverse : (expected : ℕ) (actual : Option ℕ) → InverseCheck expected actual ≡ true → actual ≡ Some expected
+checked-inverse expected None checked = absurd (grind only checked)
+checked-inverse expected (Some actual) checked = grind only checked
+
+-- A successfully selected row inherits the canonical finite inverse check.
+selected-direct : (c : ℕ) (token : List ℕ) (table : List (ℕ × List ℕ)) →
+    direct_checks table ≡ true → morse.code_in c table ≡ Some token →
+    (signal token ≡ true) × (unreserved token ≡ true) × (inverted c token ≡ true)
+selected-direct c token [] valid found = absurd (grind only found)
+selected-direct c token (entry ∷ rest) valid found =
+    elim (bool-cases (eqb c entry.0)) [
+      | inl hit ↦ grind only (valid, found, hit)
+      | inr miss ↦ selected-direct c token rest (grind only valid) (grind only (found, miss))
+    ]
+
+pub direct-inverse : (c : ℕ) (token : List ℕ) → morse.code_in c direct ≡ Some token →
+    (signal token ≡ true) × (unreserved token ≡ true) × (morse.scalar_in token direct ≡ Some c)
+direct-inverse c token found =
+    let checked = selected-direct c token direct canonical-direct found in
+    (checked.0, checked.1, checked-inverse c (morse.scalar_in token direct) checked.2)
+
+-- The digit table maps every in-range index to its unique inverse token.
+selected-digit : (start index : ℕ) (table : List (List ℕ)) →
+    digit_checks start table ≡ true → index < length table →
+    (signal (get_or table index []) ≡ true) ×
+    (decimal_digit (start + index) (get_or table index []) ≡ true)
+selected-digit start index [] valid bound = absurd (omega only bound)
+selected-digit start zero (token ∷ rest) valid bound = grind only valid
+selected-digit start (suc index) (token ∷ rest) valid bound =
+    let checked = selected-digit (start + 1) index rest (grind only valid) (omega only bound) in
+    let same : start + 1 + index ≡ start + suc index = omega in
+    grind only (checked, same)
+
+pub digit-inverse : (index : ℕ) → index < 10 →
+    (signal (get_or digits index []) ≡ true) ×
+    (morse.digit_in (get_or digits index []) 0 digits ≡ Some index)
+digit-inverse index bound =
+    let checked = selected-digit 0 index digits canonical-digits bound in
+    (checked.0, checked-inverse index (morse.digit_in (get_or digits index []) 0 digits) checked.1)
+
+-- Signal tokens consist of ASCII characters which cannot be split as whitespace.
+signal-character : (b : ℕ) → (eqb b 45 || eqb b 46 || eqb b 47) ≡ true →
+    (encode b ≡ [ b ]) × (morse.is_space b ≡ false) × IsScalar b
+signal-character b valid =
+    let small : b < 128 = grind only valid in
+    (encode_ascii small, grind only valid, inl (omega only small))
+
+split-signal : (token prefix tail : List ℕ) → signal_bytes token ≡ true →
+    morse.split_from prefix (token ++ tail) ≡ morse.split_from (prefix ++ token) tail
+split-signal [] prefix tail _ = ap (λ part. morse.split_from part tail) (sym (append-nil prefix))
+split-signal (b ∷ rest) prefix tail valid =
+    let char = signal-character b (grind only valid) in
+    let step : morse.split_from prefix ((b ∷ rest) ++ tail) ≡ morse.split_from (prefix ++ [ b ]) (rest ++ tail) =
+        grind only (char.0, char.1) in
+    step ∙ split-signal rest (prefix ++ [ b ]) tail (grind only valid) ∙
+        ap (λ part. morse.split_from part tail) (append_assoc prefix [ b ] rest)
+
+abbrev pub signals : List (List ℕ) → Bool
+signals [] = true
+signals (token ∷ rest) = signal token && signals rest
+
+pub split-join : (ts : List (List ℕ)) → signals ts ≡ true → morse.split (morse.join ts) ≡ ts
+split-join [] _ = refl
+split-join ([] ∷ []) valid = absurd (grind only valid)
+split-join ((b ∷ tail) ∷ []) valid =
+    let separated = split-signal (b ∷ tail) [] [] (grind only valid) in
+    grind only (separated, append-nil (b ∷ tail))
+split-join ([] ∷ next ∷ rest) valid = absurd (grind only valid)
+split-join ((b ∷ tail) ∷ next ∷ rest) valid =
+    let suffix = morse.join (next ∷ rest) in
+    let separated = split-signal (b ∷ tail) [] (32 ∷ suffix) (grind only valid) in
+    let later = split-join (next ∷ rest) (grind only valid) in
+    grind only (separated, later)
+
+-- For signal bytes the UTF-8 representation and scalar sequence coincide.
+abbrev AsciiScalars : List ℕ → Type 0
+AsciiScalars [] = Unit {0}
+AsciiScalars (b ∷ rest) = (b < 128) × AsciiScalars rest
+
+signal-ascii : (token : List ℕ) → signal_bytes token ≡ true → AsciiScalars token
+signal-ascii [] _ = tt
+signal-ascii (b ∷ rest) valid =
+    (grind only valid, signal-ascii rest (grind only valid))
+
+ascii-append : (left right : List ℕ) → AsciiScalars left → AsciiScalars right → AsciiScalars (left ++ right)
+ascii-append [] right _ valid = valid
+ascii-append (b ∷ rest) right a bvalid = (a.0, ascii-append rest right a.1 bvalid)
+
+join-ascii : (ts : List (List ℕ)) → signals ts ≡ true → AsciiScalars (morse.join ts)
+join-ascii [] _ = tt
+join-ascii (token ∷ []) valid = signal-ascii token (grind only valid)
+join-ascii (token ∷ next ∷ rest) valid =
+    ascii-append token (32 ∷ morse.join (next ∷ rest)) (signal-ascii token (grind only valid))
+        (omega, join-ascii (next ∷ rest) (grind only valid))
+
+ascii-encoding : (bytes : List ℕ) → AsciiScalars bytes → (AreScalars bytes × (encode_all bytes ≡ bytes))
+ascii-encoding [] _ = (tt, refl)
+ascii-encoding (b ∷ rest) valid =
+    let next = ascii-encoding rest valid.1 in
+    ((inl (omega only valid.0), next.0), grind only (encode_ascii valid.0, next.1))
+
+pub joined-characters : (ts : List (List ℕ)) → signals ts ≡ true →
+    characters_of (morse.join ts) ≡ morse.join ts
+joined-characters ts valid =
+    let ascii = ascii-encoding (morse.join ts) (join-ascii ts valid) in
+    ap characters_of (sym ascii.1) ∙ characters_back (morse.join ts) ascii.0
+
+
+signal-concat : (left right : List (List ℕ)) → signals left ≡ true → signals right ≡ true → signals (left ++ right) ≡ true
+signal-concat [] right _ checked = checked
+signal-concat (token ∷ rest) right checked other =
+    grind only (checked, signal-concat rest right (grind only checked) other)
+
+pub decimal-signals : (width value : ℕ) → signals (morse.decimal width value) ≡ true
+decimal-signals zero _ = refl
+decimal-signals (suc width) value =
+    let positive : 0 < 10 = omega in
+    let digit = digit-inverse (value % 10) (mod-lt value positive) in
+    signal-concat (morse.decimal width (value / 10)) [ get_or digits (value % 10) [] ]
+        (decimal-signals width (value / 10)) (grind only digit.0)
+
+pub decimal-length : (width value : ℕ) → length (morse.decimal width value) ≡ width
+decimal-length zero _ = refl
+decimal-length (suc width) value =
+    omega only (length-append (morse.decimal width (value / 10)) [ get_or digits (value % 10) [] ],
+                decimal-length width (value / 10))
+
+parse-append : (value : ℕ) (left right : List (List ℕ)) →
+    morse.parse_decimal value (left ++ right) ≡
+    elim (morse.parse_decimal value left) [ Some parsed ↦ morse.parse_decimal parsed right | None ↦ None ]
+parse-append value [] right = refl
+parse-append value (token ∷ rest) right =
+    elim (morse.digit_in token 0 digits) as (λ found.
+      elim found [ Some digit ↦ morse.parse_decimal (value * 10 + digit) (rest ++ right) | None ↦ None ] ≡
+      elim (elim found [ Some digit ↦ morse.parse_decimal (value * 10 + digit) rest | None ↦ None ])
+        [ Some parsed ↦ morse.parse_decimal parsed right | None ↦ None ]) [
+      Some digit ↦ parse-append (value * 10 + digit) rest right
+      | None ↦ refl
+    ]
+
+-- Width suffices exactly when repeated division by ten reaches zero.
+abbrev DecimalFits : ℕ → ℕ → Type 0
+DecimalFits zero value = value ≡ 0
+DecimalFits (suc width) value = DecimalFits width (value / 10)
+
+pub decimal-roundtrip : (width value : ℕ) → DecimalFits width value →
+    morse.parse_decimal 0 (morse.decimal width value) ≡ Some value
+decimal-roundtrip zero value fits = ap Some (sym fits)
+decimal-roundtrip (suc width) value fits =
+    let positive : 0 < 10 = omega in
+    let small : value % 10 < 10 = mod-lt value positive in
+    let digit = (digit-inverse (value % 10) small).1 in
+    let left = morse.decimal width (value / 10) in
+    let right : List (List ℕ) = [ get_or digits (value % 10) [] ] in
+    let parsed = parse-append 0 left right in
+    let first = decimal-roundtrip width (value / 10) fits in
+    let division = div-add-mod' value 10 in
+    grind only (parsed, first, digit, division)
+
+pub token-signals : (c : ℕ) → signals (morse.tokens_of c) ≡ true
+token-signals c =
+    elim (bool-cases (eqb c 32)) [
+      | inl space ↦ grind only space
+      | inr other ↦
+        elim (morse.code_in c direct) as (λ found.
+            morse.code_in c direct ≡ found → signals (morse.tokens_of c) ≡ true) [
+          Some token ↦ λ found. grind only (other, found, (direct-inverse c token found).0)
+          | None ↦ λ found. grind only (other, found, decimal-signals 7 c)
+        ] refl
+    ]
+
+pub encoding-signals : (cs : List ℕ) → signals (morse.encode_tokens (length cs) false cs) ≡ true
+encoding-signals [] = refl
+encoding-signals (c ∷ rest) =
+    signal-concat (morse.tokens_of c) (morse.encode_tokens (length rest) false rest)
+        (token-signals c) (encoding-signals rest)
+
+scalar-valid : (c : ℕ) → IsScalar c → morse.scalar_valid c ≡ true
+scalar-valid c scalar = elim scalar [ inl below ↦ grind only below | inr above ↦ grind only above ]
+
+scalar-fits : (c : ℕ) → IsScalar c → DecimalFits 7 c
+scalar-fits c scalar = elim scalar [ inl below ↦ omega only below | inr above ↦ omega only above ]
+
+-- Decoding one canonical token group consumes exactly that group and retains
+-- the decoder's remaining fuel, including for seven-digit escape sequences.
+code-step : (fuel c : ℕ) (tail : List (List ℕ)) → IsScalar c →
+    morse.decode_tokens (suc fuel) false (morse.tokens_of c ++ tail) ≡
+    morse.prepend (encode c) (morse.decode_tokens fuel false tail)
+code-step fuel c tail scalar =
+    elim (bool-cases (eqb c 32)) [
+      | inl space ↦ grind only space
+      | inr other ↦
+        elim (morse.code_in c direct) as (λ found.
+            morse.code_in c direct ≡ found →
+            morse.decode_tokens (suc fuel) false (morse.tokens_of c ++ tail) ≡
+            morse.prepend (encode c) (morse.decode_tokens fuel false tail)) [
+          Some token ↦ λ found.
+            let checked = direct-inverse c token found in
+            grind only (other, found, checked.1, checked.2)
+          | None ↦ λ found.
+            let ds = morse.decimal 7 c in
+            let count = decimal-length 7 c in
+            let enough : 7 ≤ length (ds ++ tail) = omega only (count, length-append ds tail) in
+            let left : take 7 (ds ++ tail) ≡ ds =
+                take-append_of_le 7 ds tail (omega only count) ∙ ap (λ n. take n ds) (sym count) ∙ take-length ds in
+            let right : drop 7 (ds ++ tail) ≡ tail =
+                ap (λ n. drop n (ds ++ tail)) (sym count) ∙ drop_left ds tail in
+            let parsed = decimal-roundtrip 7 c (scalar-fits c scalar) in
+            grind only (other, found, enough, left, right, parsed, scalar-valid c scalar)
+        ] refl
+    ]
+
+pub decode-encoding : (fuel : ℕ) (cs : List ℕ) → length cs ≤ fuel → AreScalars cs →
+    morse.decode_tokens fuel false (morse.encode_tokens (length cs) false cs) ≡ Some (encode_all cs)
+decode-encoding _ [] _ _ = refl
+decode-encoding zero (c ∷ rest) fits _ = absurd (omega only fits)
+decode-encoding (suc fuel) (c ∷ rest) fits scalars =
+    let tail = morse.encode_tokens (length rest) false rest in
+    let step = code-step fuel c tail scalars.0 in
+    let later = decode-encoding fuel rest (omega only fits) scalars.1 in
+    grind only (step, later)
+
+token-length : (c : ℕ) → 1 ≤ length (morse.tokens_of c)
+token-length c =
+    elim (bool-cases (eqb c 32)) [
+      | inl space ↦ grind only space
+      | inr other ↦
+        elim (morse.code_in c direct) as (λ found.
+            morse.code_in c direct ≡ found → 1 ≤ length (morse.tokens_of c)) [
+          Some token ↦ λ found. grind only (other, found)
+          | None ↦ λ found. grind only (other, found)
+        ] refl
+    ]
+
+encoding-length : (cs : List ℕ) → length cs ≤ length (morse.encode_tokens (length cs) false cs)
+encoding-length [] = omega
+encoding-length (c ∷ rest) =
+    omega only (token-length c, encoding-length rest,
+                length-append (morse.tokens_of c) (morse.encode_tokens (length rest) false rest))
+
+-- The runtime appends one signal token at a time. Associativity follows
+-- directly from the left fold, even for an empty accumulator.
+pub append-fold : (output : List ℕ) (left right : List (List ℕ)) →
+    morse.append_tokens (morse.append_tokens output left) right ≡ morse.append_tokens output (left ++ right)
+append-fold output [] right = refl
+append-fold output (token ∷ rest) right = append-fold (morse.append_one output token) rest right
+
+append-nonempty : (b : ℕ) (suffix token : List ℕ) (rest : List (List ℕ)) →
+    morse.append_tokens (b ∷ suffix) (token ∷ rest) ≡ (b ∷ suffix) ++ [ 32 ] ++ morse.join (token ∷ rest)
+append-nonempty b suffix token [] = refl
+append-nonempty b suffix token (next ∷ rest) =
+    let front = suffix ++ [ 32 ] ++ token in
+    let later = append-nonempty b front next rest in
+    let same = append_assoc (b ∷ suffix) [ 32 ] token in
+    grind only (later, same, append_assoc ((b ∷ suffix) ++ [ 32 ]) token ([ 32 ] ++ morse.join (next ∷ rest)),
+                append_assoc (b ∷ suffix) [ 32 ] (token ++ [ 32 ] ++ morse.join (next ∷ rest)))
+
+pub append-join : (ts : List (List ℕ)) → signals ts ≡ true → morse.append_tokens [] ts ≡ morse.join ts
+append-join [] _ = refl
+append-join (token ∷ []) _ = refl
+append-join ([] ∷ next ∷ rest) valid = absurd (grind only valid)
+append-join ((b ∷ suffix) ∷ next ∷ rest) valid = append-nonempty b suffix next rest
+
+pub first-read : (c : ℕ) (rest : List ℕ) → IsScalar c → first_character (encode c ++ rest) ≡ c
+first-read c rest valid = grind
+
+-- Every valid scalar contributes at least one UTF-8 byte. The byte-driven
+-- encoder and the scalar encoder have identical token lists in Mkhedruli mode.
+byte-model : (fuel : ℕ) (cs : List ℕ) → length (encode_all cs) ≤ fuel → AreScalars cs →
+    morse.encode_byte_tokens fuel false (encode_all cs) ≡ morse.encode_tokens (length cs) false cs
+byte-model zero [] _ _ = refl
+byte-model (suc _) [] _ _ = refl
+byte-model zero (c ∷ rest) fits _ = absurd (omega only (fits, encode_length c, length-append (encode c) (encode_all rest)))
+byte-model (suc fuel) (c ∷ rest) fits scalars =
+    let tail = encode_all rest in
+    let bytes = encode c ++ tail in
+    let whole : bytes ≡ byte_at bytes 0 ∷ drop 1 bytes = grind only (encode_length c) in
+    let read = first-read c tail scalars.0 in
+    let after = drop_left (encode c) tail in
+    let enough : length tail ≤ fuel = omega only (fits, encode_length c, length-append (encode c) tail) in
+    let later = byte-model fuel rest enough scalars.1 in
+    grind only (whole, read, after, later)
+
+pub round-trip : (cs : List ℕ) → AreScalars cs →
+    morse.decode false (characters_of (morse.encode false cs)) ≡ Some (encode_all cs)
+round-trip cs scalars =
+    let bytes = encode_all cs in
+    let ts = morse.encode_tokens (length cs) false cs in
+    let valid = encoding-signals cs in
+    let model = byte-model (length bytes) cs omega scalars in
+    let joined : morse.encode false cs ≡ morse.join ts = ap (morse.append_tokens []) model ∙ append-join ts valid in
+    let split : morse.split (characters_of (morse.encode false cs)) ≡ ts =
+        ap (λ encoded. morse.split (characters_of encoded)) joined ∙
+        ap morse.split (joined-characters ts valid) ∙ split-join ts valid in
+    let decoded = decode-encoding (length ts) cs (encoding-length cs) scalars in
+    grind only (split, decoded)

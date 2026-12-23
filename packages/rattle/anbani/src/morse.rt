@@ -5,6 +5,7 @@ ghost { use Rattle.anbani.specs.Morse as morse };
 ghost { use Rattle.anbani.specs.MorseData as codes };
 ghost { from Rattle.core.specs.Text.Utf8 use Encodes };
 ghost { from Rattle.core.specs.Text.Characters use characters_of };
+ghost { from native.List use get_or };
 
 /// Controls whether the text side uses Georgian or the Laz Latin profile.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -64,6 +65,14 @@ fn direct_code(character: char) -> Option<&'static str>
 }
 
 #[total]
+fn append_digit(output: &mut String, digit: u32)
+    requires { digit < 10 }
+    ensures { output.new ≡ morse.append_tokens output.old [ get_or codes.digits digit [] ] }
+{
+    append_token(output, DIGITS[digit as usize]);
+}
+
+#[total]
 fn append_escape(output: &mut String, character: char)
     ensures { output.new ≡ morse.append_tokens output.old (codes.escape ∷ morse.decimal 7 character) }
 {
@@ -75,13 +84,13 @@ fn append_escape(output: &mut String, character: char)
     let ten_thousands = thousands / 10;
     let hundred_thousands = ten_thousands / 10;
     let millions = hundred_thousands / 10;
-    append_token(output, DIGITS[(millions % 10) as usize]);
-    append_token(output, DIGITS[(hundred_thousands % 10) as usize]);
-    append_token(output, DIGITS[(ten_thousands % 10) as usize]);
-    append_token(output, DIGITS[(thousands % 10) as usize]);
-    append_token(output, DIGITS[(hundreds % 10) as usize]);
-    append_token(output, DIGITS[(tens % 10) as usize]);
-    append_token(output, DIGITS[(units % 10) as usize]);
+    append_digit(output, millions % 10);
+    append_digit(output, hundred_thousands % 10);
+    append_digit(output, ten_thousands % 10);
+    append_digit(output, thousands % 10);
+    append_digit(output, hundreds % 10);
+    append_digit(output, tens % 10);
+    append_digit(output, units % 10);
 }
 
 #[total]
@@ -220,6 +229,22 @@ fn append_decoded_letter(output: &mut String, scalar: char, profile: Profile)
     output.push(scalar);
 }
 
+#[total]
+fn parse_escape(tokens: &[String], start: usize) -> Result<u32, MorseError>
+    requires { start + 7 ≤ length tokens.now }
+    ensures { elim result [ Ok scalar ↦ Some scalar | Err _ ↦ None ] ≡ morse.parse_decimal 0 (take 7 (drop start tokens.now)) }
+{
+    let mut scalar = 0u32;
+    for offset in 0usize..7 {
+        let index = start + offset;
+        match digit(tokens[index].as_str()) {
+            Some(value) => scalar = scalar * 10 + value,
+            None => return Err(MorseError { token: index + 1, reason: MorseErrorKind::ExpectedDigit }),
+        }
+    }
+    Ok(scalar)
+}
+
 /// Decode Morse tokens, rejecting malformed codes and invalid Unicode scalars.
 #[total]
 pub fn decode(text: &str, profile: Profile) -> Result<String, MorseError>
@@ -239,14 +264,11 @@ pub fn decode(text: &str, profile: Profile) -> Result<String, MorseError>
             if tokens.len() - index - 1 < 7 {
                 return Err(MorseError { token: start, reason: MorseErrorKind::IncompleteEscape });
             }
-            let mut scalar = 0u32;
-            for _ in 0..7 {
-                index += 1;
-                match digit(tokens[index].as_str()) {
-                    Some(value) => scalar = scalar * 10 + value,
-                    None => return Err(MorseError { token: index + 1, reason: MorseErrorKind::ExpectedDigit }),
-                }
-            }
+            let scalar = match parse_escape(&tokens, start) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            index += 7;
             match char::from_u32(scalar) {
                 Some(character) => output.push(character),
                 None => return Err(MorseError { token: start, reason: MorseErrorKind::InvalidScalar }),
@@ -269,6 +291,7 @@ pub fn decode(text: &str, profile: Profile) -> Result<String, MorseError>
 pub fn roundtrip(text: &str) -> bool
     ensures { result ≡ true }
 {
+    let _original = text.chars();
     let encoded = encode(text, Profile::MKHEDRULI);
     match decode(encoded.as_str(), Profile::MKHEDRULI) {
         Ok(decoded) => decoded.as_str() == text,

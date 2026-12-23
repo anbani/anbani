@@ -7,10 +7,14 @@ use Rattle.anbani.specs as specs
 use Rattle.anbani.specs.Alphabet as alphabet
 use Rattle.anbani.specs.Bicameral as bicameral
 use Rattle.anbani.specs.Convert as conversion
-from Rattle.core.specs.Text.Characters use characters_of
+use Rattle.anbani.specs.Morse as morse
+from Rattle.anbani.specs.MorseData use digits, direct, laz, laz_reverse
+from Rattle.anbani.crate.contracts {𝓁} use generated-morse-DIGITS-value, generated-morse-DIRECT-value,
+    generated-morse-LAZ-value, generated-morse-LAZ_REVERSE-value
+from Rattle.core.specs.Text.Characters use characters_of, first_character
 from Rattle.core.specs.Lemmas.Text.Characters use characters_back, has_its_characters
 from Rattle.core.specs.Text.Utf8 use IsUtf8, AreScalars
-from Rattle.core.specs.Lemmas.Text.Utf8 use utf8_after
+from Rattle.core.specs.Lemmas.Text.Utf8 use utf8_after, encode_length
 from Rattle.core.specs.Lemmas.Text.Str use test_out
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_at
 from RattleLanguage.Target use address_space
@@ -20,9 +24,9 @@ from Rattle.anbani.specs.AlphabetData use tables, keys
 from Rattle.anbani.specs.Abbreviations use abbreviations
 from Rattle.anbani.crate.contracts {𝓁} use generated-alphabet-TABLES-value, generated-alphabet-KEYS-value
 from Rattle.core.contracts {𝓁} use str-RefStr-Value as Text
-from Rattle.core.specs.Text.Utf8 use encode
+from Rattle.core.specs.Text.Utf8 use encode, byte_at
 from native.List use get_or, get_elem?, get_elem?-eq-get_or, get_or-map, get_or-map_of_lt,
-    get_or-eq_default, length, length-map, drop, drop-take, map-drop, lengths, elements, length-append
+    get_or-eq_default, length, length-map, drop, drop-take, map-drop, lengths, elements, length-append, drop_left
 from std.List use List, map, []
 from std.Option use some
 from std.Logic use inl, inr
@@ -30,6 +34,8 @@ from std.Path use ap, refl, ◌∙◌
 from Rattle.anbani.crate.proofs.Support use
     mask-start, mask-step, mask-finish, sum-step, sum-finish, sum-overflow, encoded-first
 from Rattle.anbani.crate.proofs.AlphabetSupport use bytes-finish, bytes-step, conversion-map
+from Rattle.anbani.crate.proofs.MorseSupport use round-trip, append-fold, first-read
+from Rattle.core.specs.Lemmas.Text.Pattern use text_eq-eq
 from Rattle.core.specs.Text.Utf8 use IsFirst
 from std.Path use subst, sym, ◌≡◌
 
@@ -523,3 +529,266 @@ bicameral-quoted_at-returns-then-is_quote known = grind (get_elem?-eq-get_or kno
 
 pub bicameral-quoted_at-returns : needs.bicameral-quoted_at-returns-goal
 bicameral-quoted_at-returns known = grind (get_elem?-eq-get_or known.args.cs.now 0)
+
+pub convert-convert_resolved-returns : needs.convert-convert_resolved-returns-goal
+convert-convert_resolved-returns known chars encoded =
+    elim known.match-dest.branch [
+      | inl way ↦ grind (way.convert_unicameral.ensures.value chars encoded)
+      | inr (inl way) ↦ grind (way.convert.ensures.value chars encoded)
+      | inr (inr way) ↦
+        elim way.if-from-eq1.branch [
+          | inl direct ↦ grind (direct.encode.ensures.value chars encoded)
+          | inr folded ↦
+            let bytes = folded.convert_unicameral-folded.result in
+            let valid = test_out bytes folded.as_str.ensures.is_utf8 in
+            let model = has_its_characters bytes valid in
+            let proof = folded.encode-else-from-eq1.ensures.value (characters_of bytes) (grind model) in
+            grind (folded.convert_unicameral-folded.ensures.value chars encoded, proof)
+        ]
+    ]
+
+pub convert-convert_with-returns : needs.convert-convert_with-returns-goal
+convert-convert_with-returns known chars encoded =
+    elim known.if-src-eq19.branch [
+      | inr ordinary ↦ grind (ordinary.convert_to-else-src-eq19.ensures.value chars encoded)
+      | inl from_morse ↦
+        let decoded = from_morse.decode.ensures.value chars encoded in
+        elim from_morse.match-decode.branch [
+          | inr invalid ↦ grind decoded
+          | inl good ↦
+            let bytes = good.in-Ok.field-0 in
+            let valid = test_out bytes good.as_str.ensures.is_utf8 in
+            let model = has_its_characters bytes valid in
+            let converted = good.convert_to.ensures.value (characters_of bytes) (grind model) in
+            grind (decoded, converted)
+        ]
+    ]
+
+pub morse-tokens-loop-character-preserved : needs.morse-tokens-loop-character-preserved-goal
+morse-tokens-loop-character-preserved known =
+    let before = known.loop-character.character-iterator in
+    let after = known.borrow-next.new in
+    let c = known.in-Some.field-0 in
+    let output = known.loop-character.result in
+    let current = known.loop-character.current in
+    let valid = known.loop-character.invariant.0 in
+    let first : IsFirst before c after = grind in
+    let (later, encoded_later, same) = encoded-first (characters_of before) before c after
+        (has_its_characters before valid) first in
+    let remaining = ap characters_of encoded_later.1 ∙ characters_back later encoded_later.0 in
+    let chars : characters_of before ≡ c ∷ characters_of after = same ∙ ap (λ xs. c ∷ xs) (sym remaining) in
+    let step : known.if-is_space.result ++ morse.split_from known.if-is_space.current (characters_of after) ≡
+        output ++ morse.split_from current (c ∷ characters_of after) =
+        elim known.if-is_space.branch [
+          | inl space ↦
+            elim space.if-not-is_empty.branch [
+              | inl complete ↦ grind (append_assoc output [ current ] (morse.split_from [] (characters_of after)))
+              | inr empty ↦ grind
+            ]
+          | inr content ↦ grind
+        ] in
+    (utf8_after c after first valid,
+        step ∙ ap (λ xs. output ++ morse.split_from current xs) (sym chars) ∙ known.loop-character.invariant.1)
+
+pub morse-tokens-returns : needs.morse-tokens-returns-goal
+morse-tokens-returns known chars encoded =
+    let model = ap characters_of encoded.1 ∙ characters_back chars encoded.0 in
+    let empty : known.loop-character.character-iterator ≡ [] = grind in
+    let final = known.loop-character.invariant.1 in
+    elim known.if-not-is_empty-2.branch [
+      | inl complete ↦ grind (model, empty, final)
+      | inr empty_current ↦ grind (model, empty, final, append-nil known.loop-character.result)
+    ]
+
+digits-model : map (λ (key : Text). key.now) generated-morse-DIGITS-value ≡ digits
+digits-model = refl
+
+digit-suffix : (index : ℕ) (value : Text) →
+    get_elem? generated-morse-DIGITS-value index ≡ some value →
+    drop index digits ≡ value.now ∷ drop (suc index) digits
+digit-suffix index value picked =
+    let raw = generated-morse-DIGITS-value in
+    let view = λ (it : Text). it.now in
+    ap (drop index) (sym digits-model) ∙ sym (map-drop view index raw) ∙
+    ap (map view) (drop_at raw index picked) ∙
+    ap (λ tail. value.now ∷ tail) (map-drop view (suc index) raw ∙ ap (drop (suc index)) digits-model)
+
+pub morse-digit-returns-then-eq : needs.morse-digit-returns-then-eq-goal
+morse-digit-returns-then-eq known =
+    grind (digit-suffix known.loop-index.index known.element-value.value known.element-value.is)
+
+pub morse-digit-loop-index-preserved : needs.morse-digit-loop-index-preserved-goal
+morse-digit-loop-index-preserved known =
+    grind (digit-suffix known.loop-index.index known.element-value.value known.element-value.is)
+
+pub morse-digit-returns : needs.morse-digit-returns-goal
+morse-digit-returns known =
+    let empty : drop known.loop-index.index digits ≡ [] = grind in
+    grind empty
+
+pub morse-roundtrip-returns : needs.morse-roundtrip-returns-goal
+morse-roundtrip-returns known =
+    let original = known.args.text.now in
+    let valid : IsUtf8 original = grind in
+    let chars = characters_of original in
+    let source = has_its_characters original valid in
+    let encoded = known.encode-encoded.result in
+    let encoded_valid = test_out encoded known.as_str.ensures.is_utf8 in
+    let model = has_its_characters encoded encoded_valid in
+    let actual : encoded ≡ morse.encode false chars = grind (known.encode-encoded.ensures.value chars source) in
+    let exact = ap (λ bytes. morse.decode false (characters_of bytes)) actual ∙ round-trip chars source.0 ∙
+        ap some (sym source.1) in
+    let decoded = known.decode.ensures.value (characters_of encoded) (grind model) in
+    elim known.match-decode.branch [
+      | inr invalid ↦ absurd (grind (exact, decoded))
+      | inl good ↦
+        let equal : good.in-Ok.field-0 ≡ original = grind (decoded, exact) in
+        grind ((text_eq-eq good.in-Ok.field-0 original).1 equal)
+    ]
+
+-- Connect an indexed native table entry to the corresponding specification suffix.
+mapped-suffix : {A B : Type 0} (raw : List A) (model : List B) (view : A → B) →
+    map view raw ≡ model → (index : ℕ) (value : A) →
+    get_elem? raw index ≡ some value → drop index model ≡ view value ∷ drop (suc index) model
+mapped-suffix raw model view same index value picked =
+    ap (drop index) (sym same) ∙ sym (map-drop view index raw) ∙
+    ap (map view) (drop_at raw index picked) ∙
+    ap (λ tail. view value ∷ tail) (map-drop view (suc index) raw ∙ ap (drop (suc index)) same)
+
+abbrev code-row : ℕ × Text → ℕ × List ℕ
+code-row row = (row.0, row.1.now)
+
+direct-model : map code-row generated-morse-DIRECT-value ≡ direct
+direct-model = refl
+
+reverse-model : map code-row generated-morse-LAZ_REVERSE-value ≡ laz_reverse
+reverse-model = refl
+
+abbrev laz-row : Text × ℕ → List ℕ × ℕ
+laz-row row = (row.0.now, row.1)
+
+laz-model : map laz-row generated-morse-LAZ-value ≡ laz
+laz-model = refl
+
+pub morse-direct_code-returns-then-entry-character : needs.morse-direct_code-returns-then-entry-character-goal
+morse-direct_code-returns-then-entry-character known =
+    grind (mapped-suffix generated-morse-DIRECT-value direct code-row direct-model
+        known.loop-index.index known.element-value.value known.element-value.is)
+
+pub morse-direct_code-loop-index-preserved : needs.morse-direct_code-loop-index-preserved-goal
+morse-direct_code-loop-index-preserved known =
+    grind (mapped-suffix generated-morse-DIRECT-value direct code-row direct-model
+        known.loop-index.index known.element-value.value known.element-value.is)
+
+pub morse-direct_code-returns : needs.morse-direct_code-returns-goal
+morse-direct_code-returns known =
+    let empty : drop known.loop-index.index direct ≡ [] = grind in
+    grind empty
+
+pub morse-letter-returns-then-eq : needs.morse-letter-returns-then-eq-goal
+morse-letter-returns-then-eq known =
+    grind (mapped-suffix generated-morse-DIRECT-value direct code-row direct-model
+        known.loop-index.index known.element-value.value known.element-value.is)
+
+pub morse-letter-loop-index-preserved : needs.morse-letter-loop-index-preserved-goal
+morse-letter-loop-index-preserved known =
+    grind (mapped-suffix generated-morse-DIRECT-value direct code-row direct-model
+        known.loop-index.index known.element-value.value known.element-value.is)
+
+pub morse-letter-returns : needs.morse-letter-returns-goal
+morse-letter-returns known =
+    let empty : drop known.loop-index.index direct ≡ [] = grind in
+    grind empty
+
+pub morse-laz_match-returns-in-Some : needs.morse-laz_match-returns-in-Some-goal
+morse-laz_match-returns-in-Some known =
+    grind (mapped-suffix generated-morse-LAZ-value laz laz-row laz-model
+        known.loop-index.index known.element-value.value known.element-value.is)
+
+pub morse-laz_match-loop-index-preserved : needs.morse-laz_match-loop-index-preserved-goal
+morse-laz_match-loop-index-preserved known =
+    let suffix = mapped-suffix generated-morse-LAZ-value laz laz-row laz-model
+        known.loop-index.index known.element-value.value known.element-value.is in
+    elim known.if-not-is_empty.branch [ inl nonempty ↦ grind suffix | inr empty ↦ grind suffix ]
+
+pub morse-laz_match-returns : needs.morse-laz_match-returns-goal
+morse-laz_match-returns known =
+    let empty : drop known.loop-index.index laz ≡ [] = grind in
+    grind empty
+
+pub morse-append_decoded_letter-returns-then-entry-scalar : needs.morse-append_decoded_letter-returns-then-entry-scalar-goal
+morse-append_decoded_letter-returns-then-entry-scalar known =
+    grind (mapped-suffix generated-morse-LAZ_REVERSE-value laz_reverse code-row reverse-model
+        known.loop-index.index known.element-value.value known.element-value.is)
+
+pub morse-append_decoded_letter-loop-index-preserved : needs.morse-append_decoded_letter-loop-index-preserved-goal
+morse-append_decoded_letter-loop-index-preserved known =
+    grind (mapped-suffix generated-morse-LAZ_REVERSE-value laz_reverse code-row reverse-model
+        known.loop-index.index known.element-value.value known.element-value.is)
+
+pub morse-append_decoded_letter-returns : needs.morse-append_decoded_letter-returns-goal
+morse-append_decoded_letter-returns known =
+    elim known.if-laz_latin.branch [
+      | inr ordinary ↦ grind
+      | inl latin ↦
+        let empty : drop latin.loop-index.index laz_reverse ≡ [] = grind in
+        grind empty
+    ]
+
+pub morse-encode-loop-_step-preserved : needs.morse-encode-loop-_step-preserved-goal
+morse-encode-loop-_step-preserved known =
+    let original = known.args.text.now in
+    let step = known.loop-_step._step in
+    let before = known.loop-_step.rest.now in
+    let output = known.loop-_step.output in
+    let latin = known.args.profile.laz_latin in
+    let c = known.in-Some.field-0 in
+    let after = known.borrow-next.new in
+    let picked = known.if-laz_latin.character in
+    let suffix = known.if-laz_latin.suffix.now in
+    let fuel = length original - (step + 1) in
+    let count : length original - step ≡ suc fuel = omega in
+    let first : IsFirst before c after = grind in
+    let read = ap first_character first.1 ∙ first-read c after first.0 in
+    let cut : drop (length (encode c)) before ≡ after =
+        ap (drop (length (encode c))) first.1 ∙ drop_left (encode c) after in
+    let part : before ≡ byte_at before 0 ∷ drop 1 before = grind in
+    let shorter : length after < length before = omega (first.1, length-append (encode c) after, encode_length c) in
+    let shrinks : length suffix < length before =
+        elim known.if-laz_latin.branch [
+          | inr plain ↦ grind shorter
+          | inl laz ↦ elim laz.after-match-laz_match.branch [ inl matched ↦ grind | inr unmatched ↦ grind shorter ]
+        ] in
+    let emitted : morse.encode_byte_tokens (suc fuel) latin before ≡
+        morse.tokens_of picked ++ morse.encode_byte_tokens fuel latin suffix =
+        elim known.if-laz_latin.branch [
+          | inr ordinary ↦ grind (part, read, cut)
+          | inl laz ↦
+            elim laz.after-match-laz_match.branch [
+              | inl matched ↦ grind part
+              | inr unmatched ↦ grind (part, read, cut)
+            ]
+        ] in
+    let remaining = morse.encode_byte_tokens fuel latin suffix in
+    let pushed = ap (λ made. morse.append_tokens made remaining) known.append_scalar.ensures.value in
+    let sequence = pushed ∙ append-fold output (morse.tokens_of picked) remaining ∙
+        ap (morse.append_tokens output) (sym emitted) ∙
+        sym (ap (λ n. morse.append_tokens output (morse.encode_byte_tokens n latin before)) count) ∙
+        known.loop-_step.invariant.1 in
+    (omega (known.loop-_step.invariant.0, shrinks), sequence)
+
+pub morse-encode-returns : needs.morse-encode-returns-goal
+morse-encode-returns known chars encoded =
+    let original = known.args.text.now in
+    let step = known.loop-_step._step in
+    let latin = known.args.profile.laz_latin in
+    let rest = known.loop-_step.rest.now in
+    let done : morse.encode_byte_tokens (length original - step) latin rest ≡ [] =
+        elim known.after-loop-_step.branch [
+          | inl empty ↦ grind
+          | inr (inl empty) ↦ grind
+          | inr (inr exhausted) ↦
+            let zeroed : length original - step ≡ 0 = omega in
+            grind zeroed
+        ] in
+    grind (done, known.loop-_step.invariant.1, encoded.1)
