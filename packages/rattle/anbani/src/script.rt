@@ -1,0 +1,79 @@
+//! Classification semantics shared by Anbani's native implementations.
+
+use crate::generated::letters::{MKHEDRULI, MTAVRULI, ASOMTAVRULI, NUSKHURI, LATIN, CYRILLIC, BRAILLE};
+
+ghost { from Rattle.core.specs.Text.Utf8 use Encodes };
+
+#[total]
+fn in_ranges(code: u32, ranges: &[(u32, u32)]) -> bool
+    ensures { result ≡ specs.in_ranges code ranges.now }
+{
+    for bounds in ranges {
+        if bounds.0 <= code && code <= bounds.1 {
+            return true;
+        }
+    }
+    false
+}
+
+#[total]
+fn mask_of(code: u32) -> u8
+    ensures { result ≡ specs.mask_of code }
+{
+    let mut mask = 0u8;
+    if in_ranges(code, &MKHEDRULI) { mask |= 1; }
+    if in_ranges(code, &MTAVRULI) { mask |= 2; }
+    if in_ranges(code, &ASOMTAVRULI) { mask |= 4; }
+    if in_ranges(code, &NUSKHURI) { mask |= 8; }
+    if in_ranges(code, &LATIN) { mask |= 16; }
+    if in_ranges(code, &CYRILLIC) { mask |= 32; }
+    if in_ranges(code, &BRAILLE) { mask |= 64; }
+    mask
+}
+
+#[total]
+fn classify_mask(text: &str) -> u8
+    ensures { (characters : List ℕ) → Encodes characters text.now → result ≡ specs.mask_chars characters }
+{
+    let mut mask = 0u8;
+    for c in text.chars() {
+        mask |= mask_of(c as u32);
+    }
+    mask
+}
+
+#[total]
+fn label(mask: u8) -> &'static str
+    ensures { result.now ≡ specs.label mask }
+{
+    match mask {
+        1 => "mkhedruli",
+        2 => "mtavruli",
+        4 => "asomtavruli",
+        8 => "nuskhuri",
+        3 => "tfileliseuli",
+        5 => "shanidziseuli",
+        12 => "khutsuri",
+        6 => "sasataure",
+        16 => "latin",
+        32 => "cyrillic",
+        64 => "braille",
+        _ => "unknown",
+    }
+}
+
+/// Name the script of a text, including the four Georgian bicameral styles.
+#[total]
+pub fn classify(text: &str) -> &'static str
+    ensures { (characters : List ℕ) → Encodes characters text.now → result.now ≡ specs.label (specs.mask_chars characters) }
+{
+    label(classify_mask(text))
+}
+
+#[test]
+fn shared_classification_examples() {
+    assert_eq!(classify("ანბანი"), "mkhedruli");
+    assert_eq!(classify("ᲐᲜᲑᲐᲜᲘ"), "mtavruli");
+    assert_eq!(classify("Ⴀანბანი"), "shanidziseuli");
+    assert_eq!(classify("ანბანabc"), "unknown");
+}

@@ -1,12 +1,18 @@
+import contextlib
+import io
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from conformance import load_fixtures, run  # noqa: E402
 from generators import rattle  # noqa: E402
+from rattle_conformance import DomainError, call_cli, select_fixtures  # noqa: E402
 from repo_paths import REPO_ROOT  # noqa: E402
 
 
@@ -39,6 +45,50 @@ class RattleDataTests(unittest.TestCase):
         for pattern in ("abc", "[^a-z]", "[a-]", "[z-a]", "[\\w]"):
             with self.subTest(pattern=pattern), self.assertRaises(ValueError):
                 rattle.character_ranges(pattern)
+
+
+class RattleConformanceTests(unittest.TestCase):
+    def setUp(self):
+        self.fixtures = load_fixtures(["golden.json"])
+        self.support = json.loads((REPO_ROOT / "packages/rattle/support.json").read_text())
+
+    def test_declared_operations_select_first_slice(self):
+        selected = select_fixtures(self.support, self.fixtures)
+        vectors = [v for _, data in selected for v in data["vectors"]]
+        self.assertEqual({v["id"] for v in vectors}, set(self.support["operations"]))
+        self.assertEqual(len(vectors), 20)
+
+    def test_stable_status_requires_complete_shared_suite(self):
+        with self.assertRaisesRegex(ValueError, "missing operations"):
+            select_fixtures({**self.support, "status": "stable"}, self.fixtures)
+
+    def test_cli_distinguishes_domain_errors_from_executable_failures(self):
+        with patch("rattle_conformance.subprocess.run", return_value=subprocess.CompletedProcess([], 2, "", "invalid")):
+            with self.assertRaises(DomainError):
+                call_cli(Path("/abs/anbani-rattle"), "core.classify", ["bad"])
+        with patch("rattle_conformance.subprocess.run", return_value=subprocess.CompletedProcess([], 3, "", "fault")):
+            with self.assertRaises(RuntimeError):
+                call_cli(Path("/abs/anbani-rattle"), "core.classify", ["bad"])
+        with patch("rattle_conformance.subprocess.run", return_value=subprocess.CompletedProcess([], 0, '"mkhedruli"\n', "")):
+            self.assertEqual(call_cli(Path("/abs/anbani-rattle"), "core.classify", ["ა"]), "mkhedruli")
+
+    def test_cli_passes_text_verbatim_over_stdin(self):
+        with patch("rattle_conformance.subprocess.run", return_value=subprocess.CompletedProcess([], 0, '"unknown"\n', "")) as process:
+            call_cli(Path("/abs/anbani-rattle"), "core.classify", ["ა\0\n"])
+        process.assert_called_once_with(["/abs/anbani-rattle", "call-stdin", "core.classify"], input="ა\0\n",
+                                        capture_output=True, encoding="utf-8", timeout=60, check=False)
+
+    def test_infrastructure_failure_does_not_satisfy_error_fixture(self):
+        fixture = [("golden.json", {"vectors": [{"id": "example", "args": [], "raises": True}], "float_tolerance": 0})]
+        def failed(*_args):
+            raise RuntimeError("runner unavailable")
+
+        def rejected(*_args):
+            raise DomainError("invalid input")
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertFalse(run("Rattle", failed, fixture, DomainError))
+            self.assertTrue(run("Rattle", rejected, fixture, DomainError))
 
 
 if __name__ == "__main__":

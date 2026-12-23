@@ -1,0 +1,9 @@
+#![targets("x86_64-linux")]
+
+mod generated;
+pub mod numerals;
+pub mod script;
+
+pub const VERSION: &str = "4.0.0-alpha.1";
+pub use script::classify;
+pub use numerals::numeric_value;

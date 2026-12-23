@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import os
 import re
 from pathlib import Path
 import shutil
@@ -12,6 +13,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
+import time
 from urllib.parse import quote
 
 from processes import install_signal_handlers, run as run_process
@@ -30,6 +33,7 @@ def command(arguments, *, cwd, timeout=3600):
 def compiler_info():
     lock = json.loads((PACKAGE / "toolchain.lock.json").read_text(encoding="utf-8"))
     compiler = json.loads((PACKAGE / "compiler.lock.json").read_text(encoding="utf-8"))
+    release.validate_rattle_compiler_lock(compiler, release.digest(PACKAGE / "toolchain.lock.json"), lock["upstream"]["commit"])
     if release.digest(UPSTREAM / "build/rattle") != compiler["compiler_sha256"]:
         raise ValueError("Rattle compiler differs from the qualified digest")
     if release.digest(PACKAGE / "toolchain.lock.json") != compiler["toolchain_lock_sha256"]:
@@ -94,16 +98,83 @@ def negative_proof_control():
             raise ValueError("negative proof control failed without a recognizable proof diagnostic")
 
 
-def check():
-    compiler_info()
-    check_proof_policy()
-    for invocation in release.RATTLE_CHECKED_COMMANDS:
+def verify_module_lock(root=ROOT, package=PACKAGE):
+    lock = package / "MODULE.bazel.lock"
+    relative = lock.relative_to(root).as_posix()
+    if not lock.is_file() or release.git(root, "ls-files", "--", relative) != relative:
+        raise ValueError("Rattle module lock is missing or uncommitted; preserve the resolved lock from this CI run")
+    if release.git(root, "status", "--porcelain", "--untracked-files=no", "--", relative):
+        raise ValueError("Rattle module lock changed during the checked build")
+
+
+def measure_invocation(invocation, metrics):
+    # Sample only compiler/prover RSS on the dedicated hosted runner. Summing RSS
+    # can include shared pages more than once; it is a sampled process estimate.
+    stop = threading.Event()
+    peak = [0]
+
+    def sample():
+        while not stop.is_set():
+            try:
+                process = subprocess.run(["ps", "-eo", "comm=,rss="], capture_output=True, text=True, timeout=5, check=True)
+                rss = 0
+                for line in process.stdout.splitlines():
+                    fields = line.strip().rsplit(None, 1)
+                    if len(fields) == 2 and Path(fields[0]).name in {"rattle", "antt"} and fields[1].isdigit():
+                        rss += int(fields[1])
+                peak[0] = max(peak[0], rss)
+            except (OSError, subprocess.SubprocessError):
+                pass
+            stop.wait(1)
+
+    sampler = threading.Thread(target=sample, daemon=True)
+    started = time.monotonic()
+    sampler.start()
+    passed = False
+    try:
         command(invocation.split(), cwd=PACKAGE)
+        passed = True
+    finally:
+        elapsed = time.monotonic() - started
+        stop.set()
+        sampler.join(timeout=6)
+        metrics.update({"command": invocation, "seconds": round(elapsed, 3),
+                        "sampled_compiler_rss_kib": peak[0], "passed": passed})
+
+
+def checked_build(compiler, metrics_path=None):
+    if metrics_path is None:
+        for invocation in release.RATTLE_CHECKED_COMMANDS:
+            command(invocation.split(), cwd=PACKAGE)
+        return
+    build, test = release.RATTLE_CHECKED_COMMANDS
+    report = {"schema": 1, "source_sha": release.git(ROOT, "rev-parse", "HEAD"),
+              "compiler_sha256": compiler["compiler_sha256"], "runner_cpu_count": os.cpu_count(),
+              "runner_disk_free_bytes": shutil.disk_usage(PACKAGE).free, "measurements": {}}
+    meminfo = Path("/proc/meminfo")
+    if meminfo.is_file():
+        match = re.search(r"^MemTotal:\s+(\d+) kB$", meminfo.read_text(), re.MULTILINE)
+        if match:
+            report["runner_memory_kib"] = int(match.group(1))
+    try:
+        for label, invocation in (("cold_build", build), ("warm_build", build), ("checked_tests", test)):
+            metrics = report["measurements"][label] = {}
+            measure_invocation(invocation, metrics)
+    finally:
+        metrics_path.parent.mkdir(parents=True, exist_ok=True)
+        metrics_path.write_bytes(release.json_bytes(report))
+
+
+def check(metrics_path=None):
+    _, compiler = compiler_info()
+    check_proof_policy()
+    checked_build(compiler, metrics_path)
     cli = PACKAGE / "bazel-bin/cli/anbani_rattle"
     conformance(cli, PACKAGE / "support.json", ROOT / "common/spec", cwd=PACKAGE)
     negative_proof_control()
     with tempfile.TemporaryDirectory(prefix="anbani-rattle-ci-consumer-") as directory:
         external_consumer(PACKAGE, Path(directory) / "consumer")
+    verify_module_lock()
     return cli
 
 
@@ -168,6 +239,7 @@ def build(context, out):
             "schema": 1, "source_sha": context.source_sha, "version": context.version,
             "platform": "x86_64-v3-linux", "fresh_proofs": True, "upstream_commit": lock["upstream"]["commit"],
             "compiler_sha256": compiler["compiler_sha256"], "toolchain_lock_sha256": compiler["toolchain_lock_sha256"],
+            "compiler_asset_sha256": compiler["asset_sha256"], "qualification_run_id": compiler["qualification_run_id"],
             "binary_sha256": release.digest(binary), "operations": sorted(operations),
             "fixture_count": sum(vector["id"] in operations for vector in golden["vectors"]),
             "claims": support["proof_claims"],
@@ -267,9 +339,10 @@ def main():
     parser.add_argument("--out", type=Path)
     parser.add_argument("--artifacts", type=Path)
     parser.add_argument("--evidence", type=Path)
+    parser.add_argument("--metrics", type=Path)
     args = parser.parse_args()
     if args.command == "check":
-        check()
+        check(args.metrics)
         return 0
     if not args.tag:
         parser.error("--tag is required")

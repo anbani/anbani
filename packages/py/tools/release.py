@@ -507,14 +507,30 @@ RATTLE_CHECKED_COMMANDS = (
 )
 
 
+def validate_rattle_compiler_lock(compiler, toolchain_sha, upstream):
+    require(isinstance(compiler, dict) and compiler.get("schema") == 1, "invalid Rattle compiler lock")
+    require(compiler.get("toolchain_lock_sha256") == toolchain_sha and compiler.get("upstream_commit") == upstream,
+            "Rattle compiler lock differs from the pinned toolchain")
+    for key in ("compiler_sha256", "asset_sha256"):
+        require(isinstance(compiler.get(key), str) and re.fullmatch(r"[0-9a-f]{64}", compiler[key]),
+                f"invalid Rattle compiler lock {key}")
+    require(isinstance(compiler.get("qualification_run_id"), str) and re.fullmatch(r"[1-9][0-9]*", compiler["qualification_run_id"]),
+            "Rattle compiler lock lacks a qualification run")
+    require(compiler.get("asset_url") ==
+            f"https://github.com/anbani/anbani/releases/download/rattle-toolchain-{toolchain_sha}/rattle-compiler-x86_64-linux.tar.gz",
+            "Rattle compiler lock points to a different toolchain release")
+
+
 def rattle_proof_report(context, path):
     report = json_read(path.read_bytes(), path.name)
     require(isinstance(report, dict) and report.get("schema") == 1, "invalid Rattle proof report")
     require(report.get("source_sha") == context.source_sha and report.get("version") == context.version, "Rattle proof report source/version mismatch")
     require(report.get("platform") == "x86_64-v3-linux" and report.get("fresh_proofs") is True, "Rattle proof report lacks a fresh target verdict")
-    for key in ("compiler_sha256", "toolchain_lock_sha256", "binary_sha256"):
+    for key in ("compiler_sha256", "toolchain_lock_sha256", "compiler_asset_sha256", "binary_sha256"):
         require(isinstance(report.get(key), str) and re.fullmatch(r"[0-9a-f]{64}", report[key]), f"invalid Rattle report {key}")
     require(isinstance(report.get("upstream_commit"), str) and re.fullmatch(r"[0-9a-f]{40}", report["upstream_commit"]), "invalid Rattle upstream identity")
+    require(isinstance(report.get("qualification_run_id"), str) and re.fullmatch(r"[1-9][0-9]*", report["qualification_run_id"]),
+            "Rattle proof report lacks the compiler qualification run")
     require(type(report.get("fixture_count")) is int and report["fixture_count"] > 0, "invalid Rattle fixture count")
     require(isinstance(report.get("operations"), list) and all(type(op) is str for op in report["operations"]), "invalid Rattle report operations")
     require(isinstance(report.get("claims"), list) and report["claims"] and all(type(claim) is str and claim for claim in report["claims"]), "Rattle proof report lacks claims")
@@ -575,7 +591,9 @@ def validate_rattle_payload_set(context, artifacts):
     require(report["fixture_count"] == sum(vector["id"] in operations for vector in golden["vectors"]), "Rattle proof fixture count differs from support manifest")
     require(hashlib.sha256(lock).hexdigest() == report["toolchain_lock_sha256"], "Rattle proof report toolchain lock mismatch")
     require(json_read(lock, "Rattle toolchain lock")["upstream"]["commit"] == report["upstream_commit"], "Rattle proof upstream SHA mismatch")
-    require(compiler.get("compiler_sha256") == report["compiler_sha256"] and compiler.get("toolchain_lock_sha256") == report["toolchain_lock_sha256"], "Rattle proof compiler lock mismatch")
+    validate_rattle_compiler_lock(compiler, report["toolchain_lock_sha256"], report["upstream_commit"])
+    require(compiler["compiler_sha256"] == report["compiler_sha256"] and compiler["asset_sha256"] == report["compiler_asset_sha256"] and
+            compiler["qualification_run_id"] == report["qualification_run_id"], "Rattle proof compiler lock mismatch")
     with tarfile.open(artifacts / names["rattle-cli"], "r:gz") as binary:
         require(binary.extractfile(prefix + "support.json").read() == support_bytes, "Rattle source and binary support manifests differ")
         with binary.extractfile(prefix + "anbani-rattle") as executable:
@@ -593,7 +611,8 @@ def rattle_release_body(context, report):
     operations = "\n".join(f"- `{operation}`" for operation in report["operations"])
     claims = "\n".join(f"- {claim}" for claim in report["claims"])
     return (f"Source commit `{context.source_sha}`\n\n"
-            f"Linux x86-64-v3 native Rattle library and CLI. The compiler is pinned to upstream `{report['upstream_commit']}`.\n\n"
+            f"Linux x86-64-v3 native Rattle library and CLI. The compiler is pinned to upstream `{report['upstream_commit']}`. "
+            f"[Compiler qualification](https://github.com/anbani/anbani/actions/runs/{report['qualification_run_id']}).\n\n"
             f"## Supported operations\n\n{operations}\n\n"
             f"## Proof claims\n\n{claims}\n\n"
             f"{report['fixture_count']} canonical vectors and fresh downloaded binary/source consumer checks passed. "

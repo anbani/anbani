@@ -37,6 +37,7 @@ jobs:
       archives: ${{ steps.select.outputs.archives }}
       rust_archives: ${{ steps.select.outputs.rust_archives }}
       browser: ${{ steps.select.outputs.browser }}
+      rattle: ${{ steps.select.outputs.rattle }}
       archive_packages: ${{ steps.select.outputs.archive_packages }}
       selection: ${{ steps.select.outputs.selection }}
     steps:
@@ -330,9 +331,64 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ vars.CI_ARTIFACT_DAYS || 7 }}
 
+  rattle:
+    needs: changes
+    if: needs.changes.outputs.rattle == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - id: compiler
+        uses: ./.github/actions/rattle
+      - run: python packages/py/tools/rattle-build.py check --metrics "$RUNNER_TEMP/rattle-build-metrics.json"
+        timeout-minutes: 115
+      - name: Preserve native compiler build measurements
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: rattle-build-metrics
+          path: ${{ runner.temp }}/rattle-build-metrics.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Preserve unresolved proof goals for development
+        if: failure() && steps.compiler.outcome == 'success'
+        working-directory: packages/rattle
+        timeout-minutes: 30
+        run: |
+          mkdir -p "$RUNNER_TEMP/rattle-diagnostics"
+          for target in //anbani:anbani.dev //anbani:anbani.tests.dev //cli:anbani_rattle.dev; do
+            name=${target##*:}
+            log="$RUNNER_TEMP/rattle-diagnostics/$name.log"
+            result=0
+            timeout --signal=TERM --kill-after=15s 8m bazel run --define checked=off "$target" > "$log" 2>&1 || result=$?
+            echo "$target exited with status $result"
+            grep -E '^error|^    goal' "$log" | head -80 || true
+          done
+      - name: Upload proof diagnostics
+        if: failure() && steps.compiler.outcome == 'success'
+        uses: actions/upload-artifact@v6
+        with:
+          name: rattle-proof-diagnostics
+          path: ${{ runner.temp }}/rattle-diagnostics/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Preserve generated module lock for qualification and dependency review
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: rattle-module-lock
+          path: packages/rattle/MODULE.bazel.lock
+          if-no-files-found: warn
+          retention-days: 7
+
   ci-gate:
     if: always()
-    needs: [changes, generation, js, python, textart, rust, pure-archives, rust-archives, bindings, browser]
+    needs: [changes, generation, js, python, textart, rust, pure-archives, rust-archives, bindings, browser, rattle]
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:

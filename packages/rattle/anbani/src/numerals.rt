@@ -1,0 +1,51 @@
+//! Additive Georgian letter numerals over the four Georgian scripts.
+
+use crate::generated::letters::NUMERALS;
+
+ghost { from Rattle.core.specs.Text.Utf8 use Encodes };
+
+#[total]
+fn lookup(code: u32, entries: &[(u32, u32)]) -> u32
+    ensures { result ≡ specs.lookup code entries.now }
+{
+    for entry in entries {
+        if entry.0 == code {
+            return entry.1;
+        }
+    }
+    0
+}
+
+#[total]
+fn numeral_of(code: u32) -> u32
+    ensures { result ≡ specs.numeral_of code }
+{
+    lookup(code, &NUMERALS)
+}
+
+/// Sum letter numeral values. None signals overflow of the unsigned result.
+#[total]
+pub fn numeric_value(text: &str) -> Option<u64>
+    ensures {
+        (characters : List ℕ) → Encodes characters text.now →
+        result ≡ cond (leb (specs.sum_chars characters) 18446744073709551615) (Some (specs.sum_chars characters)) None
+    }
+{
+    let mut total = 0u64;
+    for c in text.chars() {
+        let value = numeral_of(c as u32) as u64;
+        if value > u64::MAX - total {
+            return None;
+        }
+        total += value;
+    }
+    Some(total)
+}
+
+#[test]
+fn shared_numeral_examples() {
+    assert_eq!(numeric_value("ჩქ"), Some(1600));
+    assert_eq!(numeric_value("ႵႠႰႧ"), Some(710));
+    assert_eq!(numeric_value("ჵ ჴ!"), Some(17000));
+    assert_eq!(numeric_value("abc 12"), Some(0));
+}

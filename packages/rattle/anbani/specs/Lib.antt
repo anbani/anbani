@@ -1,0 +1,48 @@
+pub mod Letters
+
+from Rattle.anbani.specs.Letters use mkhedruli, mtavruli, asomtavruli, nuskhuri, latin, cyrillic, braille, numerals
+from RattleGenerated.Prelude use
+    Bool, List, [], bit_or, cond, eqb, false, leb, true, ℕ, ◌&&◌, ◌||◌, ◌+◌, ◌∷◌
+
+abbrev pub in_ranges : ℕ → List (ℕ × ℕ) → Bool
+in_ranges _ [] = false
+in_ranges code (bounds ∷ rest) = (leb bounds.0 code && leb code bounds.1) || in_ranges code rest
+
+abbrev pub lookup : ℕ → List (ℕ × ℕ) → ℕ
+lookup _ [] = 0
+lookup code (entry ∷ rest) = cond (eqb code entry.0) entry.1 (lookup code rest)
+
+abbrev pub mask_of : ℕ → ℕ
+mask_of code =
+  bit_or (cond (in_ranges code mkhedruli) 1 0)
+    (bit_or (cond (in_ranges code mtavruli) 2 0)
+      (bit_or (cond (in_ranges code asomtavruli) 4 0)
+        (bit_or (cond (in_ranges code nuskhuri) 8 0)
+          (bit_or (cond (in_ranges code latin) 16 0)
+            (bit_or (cond (in_ranges code cyrillic) 32 0) (cond (in_ranges code braille) 64 0))))))
+
+abbrev pub mask_chars : List ℕ → ℕ
+mask_chars [] = 0
+mask_chars (code ∷ rest) = bit_or (mask_of code) (mask_chars rest)
+
+abbrev pub numeral_of : ℕ → ℕ
+numeral_of code = lookup code numerals
+
+abbrev pub sum_chars : List ℕ → ℕ
+sum_chars [] = 0
+sum_chars (code ∷ rest) = numeral_of code + sum_chars rest
+
+abbrev pub label : ℕ → List ℕ
+label mask =
+  cond (eqb mask 1) [ 109, 107, 104, 101, 100, 114, 117, 108, 105 ] (
+    cond (eqb mask 2) [ 109, 116, 97, 118, 114, 117, 108, 105 ] (
+      cond (eqb mask 4) [ 97, 115, 111, 109, 116, 97, 118, 114, 117, 108, 105 ] (
+        cond (eqb mask 8) [ 110, 117, 115, 107, 104, 117, 114, 105 ] (
+          cond (eqb mask 3) [ 116, 102, 105, 108, 101, 108, 105, 115, 101, 117, 108, 105 ] (
+            cond (eqb mask 5) [ 115, 104, 97, 110, 105, 100, 122, 105, 115, 101, 117, 108, 105 ] (
+              cond (eqb mask 12) [ 107, 104, 117, 116, 115, 117, 114, 105 ] (
+                cond (eqb mask 6) [ 115, 97, 115, 97, 116, 97, 117, 114, 101 ] (
+                  cond (eqb mask 16) [ 108, 97, 116, 105, 110 ] (
+                    cond (eqb mask 32) [ 99, 121, 114, 105, 108, 108, 105, 99 ] (
+                      cond (eqb mask 64) [ 98, 114, 97, 105, 108, 108, 101 ] (
+                        [ 117, 110, 107, 110, 111, 119, 110 ])))))))))))

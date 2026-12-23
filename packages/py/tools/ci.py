@@ -15,7 +15,7 @@ from repo_paths import REPO_ROOT
 ROOT = REPO_ROOT
 FLAGS = (
     "js", "python", "textart", "rust", "bindings", "native", "archives",
-    "rust_archives", "browser", "generation",
+    "rust_archives", "browser", "rattle", "generation",
 )
 SHA = re.compile(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})\Z")
 WITHOUT = {"bindings": ("bindings", "native")}
@@ -56,6 +56,8 @@ def select(paths: list[str] | None) -> dict[str, object]:
                 flags["bindings"] = flags["native"] = True
             elif path.startswith(("packages/rs/", "packages/js/native/", "packages/js/wasm/", "packages/py/anbani-rs/")):
                 rust()
+            elif path.startswith("packages/rattle/"):
+                flags["rattle"] = True
             elif path.startswith(("common/data/", "common/spec/", "packages/py/tools/", "packages/js/tools/", ".github/")):
                 all_targets()
             elif path.startswith("common/docs/") or (
@@ -111,6 +113,7 @@ def gate_failures(selection: dict[str, object], results: dict[str, object]) -> l
         "pure-archives": selection.get("archives", False),
         "rust-archives": selection.get("rust_archives", False),
         "browser": selection.get("browser", False),
+        "rattle": selection.get("rattle", False),
     }
     failures = []
     for job, required in requested.items():

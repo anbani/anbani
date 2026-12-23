@@ -8,6 +8,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 SPEC = importlib.util.spec_from_file_location("rattle_release_helpers", Path(__file__).resolve().parents[1] / "release.py")
@@ -33,7 +34,9 @@ class RattleReleaseTests(unittest.TestCase):
         self.compiler_sha = "c" * 64
         self.toolchain = json.dumps({"upstream": {"commit": self.upstream}}).encode()
         self.toolchain_sha = hashlib.sha256(self.toolchain).hexdigest()
-        self.compiler = {"compiler_sha256": self.compiler_sha, "toolchain_lock_sha256": self.toolchain_sha}
+        self.compiler = {"schema": 1, "compiler_sha256": self.compiler_sha, "toolchain_lock_sha256": self.toolchain_sha,
+                         "upstream_commit": self.upstream, "asset_sha256": "d" * 64, "qualification_run_id": "123456789",
+                         "asset_url": f"https://github.com/anbani/anbani/releases/download/rattle-toolchain-{self.toolchain_sha}/rattle-compiler-x86_64-linux.tar.gz"}
         self.elf = bytearray(96)
         self.elf[:6] = b"\x7fELF\x02\x01"
         struct.pack_into("<H", self.elf, 18, 62)
@@ -42,6 +45,7 @@ class RattleReleaseTests(unittest.TestCase):
             "schema": 1, "version": self.version, "source_sha": self.sha,
             "platform": "x86_64-v3-linux", "fresh_proofs": True, "upstream_commit": self.upstream,
             "compiler_sha256": self.compiler_sha, "toolchain_lock_sha256": self.toolchain_sha,
+            "compiler_asset_sha256": self.compiler["asset_sha256"], "qualification_run_id": self.compiler["qualification_run_id"],
             "binary_sha256": hashlib.sha256(self.elf).hexdigest(), "fixture_count": 1,
             "operations": ["core.classify"], "claims": self.support["proof_claims"],
             "negative_proof_control": True, "checked_commands": list(release.RATTLE_CHECKED_COMMANDS),
@@ -102,6 +106,16 @@ class RattleReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(release.ReleaseError, "claims differ"):
             release.create_manifest(self.context, self.root)
 
+    def test_compiler_qualification_identity_is_bound_to_release_payload(self):
+        self.payload()
+        self.report["qualification_run_id"] = "987654321"
+        (self.root / self.names["rattle-proof-report"]).write_text(json.dumps(self.report))
+        with self.assertRaisesRegex(release.ReleaseError, "compiler lock mismatch"):
+            release.create_manifest(self.context, self.root)
+        with self.assertRaisesRegex(release.ReleaseError, "different toolchain release"):
+            release.validate_rattle_compiler_lock({**self.compiler, "asset_url": "https://github.com/anbani/anbani/releases/download/other/compiler.tar.gz"},
+                                                  self.toolchain_sha, self.upstream)
+
     def test_proof_report_requires_all_three_checked_targets(self):
         self.payload()
         for commands in (["bazel build --define checked=off //anbani:anbani"],
@@ -110,6 +124,42 @@ class RattleReleaseTests(unittest.TestCase):
             (self.root / self.names["rattle-proof-report"]).write_text(json.dumps(self.report))
             with self.assertRaisesRegex(release.ReleaseError, "complete checked"):
                 release.create_manifest(self.context, self.root)
+
+    def test_native_build_measurements_recheck_the_same_target_warm(self):
+        script = Path(__file__).resolve().parents[1] / "rattle-build.py"
+        spec = importlib.util.spec_from_file_location("rattle_build_metrics", script)
+        pipeline = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pipeline)
+        measured = self.root / "metrics.json"
+        def measure(invocation, metrics):
+            metrics.update({"command": invocation, "seconds": 1.0, "sampled_compiler_rss_kib": 1024, "passed": True})
+        with patch.object(pipeline.release, "git", return_value=self.sha), patch.object(pipeline, "measure_invocation", side_effect=measure) as run:
+            pipeline.checked_build(self.compiler, measured)
+            self.assertEqual([call.args[0] for call in run.call_args_list],
+                             [release.RATTLE_CHECKED_COMMANDS[0], release.RATTLE_CHECKED_COMMANDS[0], release.RATTLE_CHECKED_COMMANDS[1]])
+        report = json.loads(measured.read_text())
+        self.assertEqual(report["source_sha"], self.sha)
+        self.assertEqual(report["compiler_sha256"], self.compiler_sha)
+        self.assertEqual(set(report["measurements"]), {"cold_build", "warm_build", "checked_tests"})
+
+    def test_checked_module_lock_must_be_committed_and_unchanged(self):
+        script = Path(__file__).resolve().parents[1] / "rattle-build.py"
+        spec = importlib.util.spec_from_file_location("rattle_build_lock", script)
+        pipeline = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pipeline)
+        package = self.root / "packages/rattle"
+        package.mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, "missing or uncommitted"):
+            pipeline.verify_module_lock(self.root, package)
+        (package / "MODULE.bazel.lock").write_text("{}")
+        with patch.object(pipeline.release, "git", return_value=""):
+            with self.assertRaisesRegex(ValueError, "missing or uncommitted"):
+                pipeline.verify_module_lock(self.root, package)
+        with patch.object(pipeline.release, "git", side_effect=["packages/rattle/MODULE.bazel.lock", " M packages/rattle/MODULE.bazel.lock"]):
+            with self.assertRaisesRegex(ValueError, "changed"):
+                pipeline.verify_module_lock(self.root, package)
+        with patch.object(pipeline.release, "git", side_effect=["packages/rattle/MODULE.bazel.lock", ""]):
+            pipeline.verify_module_lock(self.root, package)
 
     def test_bazel_configuration_cannot_skip_proofs_or_validations(self):
         script = Path(__file__).resolve().parents[1] / "rattle-build.py"

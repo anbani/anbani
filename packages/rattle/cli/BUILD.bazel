@@ -1,0 +1,7 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "anbani_rattle",
+    deps = ["//anbani:anbani", "@rattle//library/std"],
+    o3 = True,
+)

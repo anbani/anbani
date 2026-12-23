@@ -11,7 +11,7 @@ import tomllib
 from repo_paths import REPO_ROOT
 
 SOURCE = "common/versions.json"
-SHARED = ("js", "py", "rs")
+SHARED = ("js", "py", "rs", "rattle")
 SEMVER = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?")
 V = r'"([^"]+)"'
 
@@ -44,6 +44,11 @@ def locations(root, family: str) -> list[tuple[str, str, int | None]]:
             ("packages/py/anbani/pyproject.toml", rf"(^\[project\]\n(?:[^\[\n].*\n)*?version = ){V}", 1),
             ("packages/py/anbani/anbani/tui/app.py", rf"(^VERSION = ){V}", 1),
         ]
+    if family == "rattle":
+        return [
+            ("packages/rattle/MODULE.bazel", rf'(^module\(name = "anbani", version = ){V}', 1),
+            ("packages/rattle/anbani/src/lib.rt", rf"(^pub const VERSION: &str = ){V}", 1),
+        ]
     members = _rust_members(root)
     names = "|".join(re.escape(n) for n in members)
     return [
@@ -58,7 +63,7 @@ def load(root) -> dict:
     contract, families = data["contract"], data["families"]
     errors = []
     if sorted(families) != sorted((*SHARED, "textart")):
-        errors.append(f"{SOURCE}: families must be js, py, rs and textart")
+        errors.append(f"{SOURCE}: families must be js, py, rs, rattle and textart")
     for family, version in families.items():
         if not SEMVER.fullmatch(version):
             errors.append(f"{SOURCE}: {family} {version!r} is not strict semver")

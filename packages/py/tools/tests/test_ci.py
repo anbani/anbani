@@ -24,6 +24,14 @@ class SelectionTests(unittest.TestCase):
                 self.assertEqual(selected["browser"], package != "python")
                 self.assertFalse(selected["rust_archives"])
 
+    def test_rattle_inputs_select_only_rattle_and_generation(self):
+        for path in ("packages/rattle/anbani/src/script.rt", "packages/rattle/cli/BUILD.bazel",
+                     "packages/rattle/toolchain.lock.json", "packages/rattle/compiler.lock.json"):
+            with self.subTest(path=path):
+                selection = ci.select([path])
+                self.assertEqual({flag for flag in ci.FLAGS if selection[flag]}, {"rattle", "generation"})
+                self.assertEqual(selection["archive_packages"], [])
+
     def test_generated_package_output_still_requires_generation(self):
         for path in ("packages/py/anbani/anbani/data/letters.json", "packages/js/anbani/src/lib/data.mjs",
                      "packages/js/textart/src/fonts/BlockFont/BlockRegularDefinitions.mjs"):
@@ -148,7 +156,7 @@ class AggregateGateTests(unittest.TestCase):
             "python": selection["python"], "textart": selection["textart"],
             "rust": selection["rust"], "bindings": selection["bindings"],
             "pure-archives": selection["archives"], "rust-archives": selection["rust_archives"],
-            "browser": selection["browser"],
+            "browser": selection["browser"], "rattle": selection["rattle"],
         }
         return {job: {"result": "success" if needed else "skipped"}
                 for job, needed in requested.items()}

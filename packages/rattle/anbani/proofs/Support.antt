@@ -1,0 +1,107 @@
+-- Algebraic facts shared by the classification and numeral accumulator proofs.
+from RattleGenerated.Prelude use
+    Bool, List, [], bit_or, leb, refl, ℕ, ◌&&◌, ◌||◌, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌
+from Rattle.anbani.specs use in_ranges, mask_chars, mask_of, numeral_of, sum_chars
+from native.Bits use bit_or_assoc, bit_or-zero, zero-bit_or
+from std.Path use ap, sym, ◌∙◌
+from std.Bool use or_assoc
+from native.Nat use add_assoc, add-zero, zero-add
+from Rattle.core.specs.Text.Utf8 use Encodes, IsFirst
+from Rattle.core.specs.Lemmas.Text.Utf8 use took_first, encode_length
+from native.List use lengths
+
+pub mask-append : (front back : List ℕ) →
+    mask_chars (front ++ back) ≡ bit_or (mask_chars front) (mask_chars back)
+mask-append [] back = sym (zero-bit_or (mask_chars back))
+mask-append (c ∷ front) back =
+    ap (λ m. bit_or (mask_of c) m) (mask-append front back) ∙
+    sym (bit_or_assoc (mask_of c) (mask_chars front) (mask_chars back))
+
+pub sum-append : (front back : List ℕ) →
+    sum_chars (front ++ back) ≡ sum_chars front + sum_chars back
+sum-append [] back = sym (zero-add (sum_chars back))
+sum-append (c ∷ front) back =
+    ap (λ total. numeral_of c + total) (sum-append front back) ∙
+    sym (add_assoc (numeral_of c) (sum_chars front) (sum_chars back))
+
+pub ranges-append : (code : ℕ) (front back : List (ℕ × ℕ)) →
+    in_ranges code (front ++ back) ≡ (in_ranges code front || in_ranges code back)
+ranges-append _ [] _ = refl
+ranges-append code (bounds ∷ front) back =
+    let hit = leb bounds.0 code && leb code bounds.1 in
+    ap (λ found. hit || found) (ranges-append code front back) ∙
+    sym (or_assoc hit (in_ranges code front) (in_ranges code back))
+
+-- Relate the iterator's byte-level contract to the original scalar sequence.
+pub encoded-first : (characters bytes : List ℕ) (c : ℕ) (rest : List ℕ) →
+    Encodes characters bytes → IsFirst bytes c rest →
+    (later : List ℕ) × Encodes later rest × (characters ≡ c ∷ later)
+encoded-first characters bytes c rest encoded first =
+    let it = took_first characters c rest encoded.0 (first.0, sym encoded.1 ∙ first.1) in
+    (it.0, (it.1, it.2), it.3)
+
+pub encoded-empty : (characters : List ℕ) → Encodes characters [] → characters ≡ []
+encoded-empty [] _ = refl
+encoded-empty (c ∷ later) encoded = absurd (grind only (encoded.1, lengths, encode_length c))
+
+-- The byte iterator's remaining suffix is the semantic scalar suffix. The
+-- existential witnesses avoid assuming a decoder before proving its uniqueness.
+abbrev pub MaskAccumulator : List ℕ → List ℕ → ℕ → Type 0
+MaskAccumulator original remaining mask =
+    (characters : List ℕ) → Encodes characters original →
+    (later : List ℕ) × Encodes later remaining ×
+    (bit_or mask (mask_chars later) ≡ mask_chars characters)
+
+pub mask-start : (bytes : List ℕ) → MaskAccumulator bytes bytes 0
+mask-start bytes characters encoded = (characters, encoded, zero-bit_or (mask_chars characters))
+
+pub mask-step : (original remaining : List ℕ) (mask c : ℕ) (rest : List ℕ) →
+    MaskAccumulator original remaining mask → IsFirst remaining c rest →
+    MaskAccumulator original rest (bit_or mask (mask_of c))
+mask-step original remaining mask c rest invariant first characters encoded =
+    let old = invariant characters encoded in
+    let (later, encoded_later, same) = encoded-first old.0 remaining c rest old.1 first in
+    (later, encoded_later,
+      bit_or_assoc mask (mask_of c) (mask_chars later) ∙
+      ap (λ tail. bit_or mask (mask_chars tail)) (sym same) ∙ old.2)
+
+pub mask-finish : (original : List ℕ) (mask : ℕ) → MaskAccumulator original [] mask →
+    (characters : List ℕ) → Encodes characters original → mask ≡ mask_chars characters
+mask-finish original mask invariant characters encoded =
+    let old = invariant characters encoded in
+    let empty = encoded-empty old.0 old.1 in
+    sym (bit_or-zero mask) ∙ ap (λ tail. bit_or mask (mask_chars tail)) (sym empty) ∙ old.2
+
+abbrev pub SumAccumulator : List ℕ → List ℕ → ℕ → Type 0
+SumAccumulator original remaining total =
+    (characters : List ℕ) → Encodes characters original →
+    (later : List ℕ) × Encodes later remaining ×
+    (total + sum_chars later ≡ sum_chars characters)
+
+pub sum-start : (bytes : List ℕ) → SumAccumulator bytes bytes 0
+sum-start bytes characters encoded = (characters, encoded, zero-add (sum_chars characters))
+
+pub sum-step : (original remaining : List ℕ) (total c : ℕ) (rest : List ℕ) →
+    SumAccumulator original remaining total → IsFirst remaining c rest →
+    SumAccumulator original rest (total + numeral_of c)
+sum-step original remaining total c rest invariant first characters encoded =
+    let old = invariant characters encoded in
+    let (later, encoded_later, same) = encoded-first old.0 remaining c rest old.1 first in
+    (later, encoded_later,
+      add_assoc total (numeral_of c) (sum_chars later) ∙
+      ap (λ tail. total + sum_chars tail) (sym same) ∙ old.2)
+
+pub sum-finish : (original : List ℕ) (total : ℕ) → SumAccumulator original [] total →
+    (characters : List ℕ) → Encodes characters original → total ≡ sum_chars characters
+sum-finish original total invariant characters encoded =
+    let old = invariant characters encoded in
+    let empty = encoded-empty old.0 old.1 in
+    sym (add-zero total) ∙ ap (λ tail. total + sum_chars tail) (sym empty) ∙ old.2
+
+pub sum-overflow : (original remaining : List ℕ) (total c limit : ℕ) (rest : List ℕ) →
+    SumAccumulator original remaining total → IsFirst remaining c rest →
+    limit < total + numeral_of c →
+    (characters : List ℕ) → Encodes characters original → limit < sum_chars characters
+sum-overflow original remaining total c limit rest invariant first overflow characters encoded =
+    let old = (sum-step original remaining total c rest invariant first) characters encoded in
+    omega (old.2, overflow)
