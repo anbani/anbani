@@ -54,6 +54,7 @@ class RattleDataTests(unittest.TestCase):
             if path.suffix == ".antt":
                 self.assertNotIn(b"[[", expected, str(path))
                 self.assertNotIn(b"]]", expected, str(path))
+                self.assertNotRegex(expected, rb"\[ +\]", str(path))
 
     def test_unsupported_character_classes_fail_closed(self):
         for pattern in ("abc", "[^a-z]", "[a-]", "[z-a]", "[\\w]"):

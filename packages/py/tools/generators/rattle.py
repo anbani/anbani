@@ -76,6 +76,8 @@ def source_index(alphabets: dict[str, list[str]]) -> list[tuple[int, int, int]]:
 
 
 def bytes_list(text: str) -> str:
+    if not text:
+        return "[]"
     return "[ " + ", ".join(str(byte) for byte in text.encode("utf-8")) + " ]"
 
 
