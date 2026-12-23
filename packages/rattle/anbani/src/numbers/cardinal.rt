@@ -97,16 +97,29 @@ pub(crate) fn below_100(n: u16) -> String
 }
 
 #[total]
-pub(crate) fn below_1000(n: u16) -> String
+pub(crate) fn below_1000_style(n: u16, spaced: bool) -> String
     requires { n < 1000 }
-    ensures { result ≡ numbers.cardinal_below_1000 n }
+    ensures { result ≡ numbers.cardinal_below_1000_style n spaced }
 {
     let (h, r) = (usize::from(n / 100), n % 100);
     match (h, r) {
         (0, _) => below_100(r),
         (_, 0) => format!("{}ი", HUNDREDS[h - 1]),
-        _ => format!("{} {}", HUNDREDS[h - 1], below_100(r)),
+        _ => {
+            let mut word = String::from(HUNDREDS[h - 1]);
+            if spaced { word.push(' '); }
+            word.push_str(&below_100(r));
+            word
+        }
     }
+}
+
+#[total]
+pub(crate) fn below_1000(n: u16) -> String
+    requires { n < 1000 }
+    ensures { result ≡ numbers.cardinal_below_1000 n }
+{
+    below_1000_style(n, true)
 }
 
 #[total]
@@ -162,6 +175,18 @@ pub(crate) fn magnitude(n: i64) -> Result<u64, Error>
         return Err(NumberError::OutOfRange { value: format!("{n}"), range: "-(10^18 - 1)..=10^18 - 1" }.into());
     }
     Ok(m)
+}
+
+#[total]
+pub(crate) fn unsigned_words(n: u64) -> String
+    requires { n ≤ 999999999999999999 }
+    ensures { result ≡ numbers.cardinal_from n numeral_data.scales }
+{
+    if n == 0 {
+        String::from(BELOW_20[0])
+    } else {
+        positive_words(n, false)
+    }
 }
 
 /// Cardinal words: `21` → `ოცდაერთი`, `2500` → `ორი ათას ხუთასი`, `-5` → `მინუს ხუთი`.

@@ -1773,3 +1773,83 @@ art-sample-returns known chars encoded =
       | [] ↦ absurd (grind (encoded.1, known.if-is_empty.is, known.is_empty.ensures.value))
       | c ∷ rest ↦ exact
     ]
+
+pub normalize-modernise-loop-_step-preserved : needs.normalize-modernise-loop-_step-preserved-goal
+normalize-modernise-loop-_step-preserved known =
+    let original = known.args.text.now in
+    let step = known.loop-_step._step in
+    let before = known.loop-_step.rest.now in
+    let output = known.loop-_step.modern in
+    let after = known.in-Some.field-0.now in
+    let fuel = length original - (step + 1) in
+    let pair = encode 4317 ++ encode 4339 in
+    let count : length original - step ≡ suc fuel = omega in
+    let matched : take (length pair) before ≡ pair = grind in
+    let found = (text_eq-eq pair (take (length pair) before)).1 (sym matched) in
+    let cut : after ≡ drop (length pair) before = grind in
+    let part : before ≡ byte_at before 0 ∷ drop 1 before = grind in
+    let shorter : length after < length before = omega (ap length cut, length-drop (length pair) before, known.if-is_empty.is, known.is_empty.ensures.value) in
+    let emitted : normalization.modernise (suc fuel) before ≡
+        encode 4323 ++ normalization.modernise fuel after =
+        grind (part, found, cut) in
+    let remaining = normalization.modernise fuel after in
+    let sequence = ap (λ made. made ++ remaining) known.push.ensures.value ∙
+        append_assoc output (encode 4323) remaining ∙
+        ap (λ bytes. output ++ bytes) (sym emitted) ∙
+        sym (ap (λ n. output ++ normalization.modernise n before) count) ∙
+        known.loop-_step.invariant.1 in
+    let advance : (step + 1) % address_space known.target ≡ step + 1 =
+        mod-eq_of_lt (omega only (known.loop-_step-test.is, known.len.range)) in
+    let moved = ap (λ n. known.borrow-push.new ++ normalization.modernise (length original - n) after) advance in
+    (omega (known.loop-_step.invariant.0, shorter, advance), moved ∙ sequence)
+
+pub normalize-modernise-loop-_step-preserved-2 : needs.normalize-modernise-loop-_step-preserved-2-goal
+normalize-modernise-loop-_step-preserved-2 known =
+    let original = known.args.text.now in
+    let step = known.loop-_step._step in
+    let before = known.loop-_step.rest.now in
+    let output = known.loop-_step.modern in
+    let c = known.in-Some-next.field-0 in
+    let tail = known.borrow-next.new in
+    let after = known.as_str-rest.result.now in
+    let fuel = length original - (step + 1) in
+    let pair = encode 4317 ++ encode 4339 in
+    let count : length original - step ≡ suc fuel = omega in
+    let first : IsFirst before c tail = grind in
+    let read = ap first_character first.1 ∙ first-read c tail first.0 in
+    let cut : drop (length (encode c)) before ≡ after =
+        ap (drop (length (encode c))) first.1 ∙ drop_left (encode c) tail ∙ sym known.as_str-rest.ensures.value in
+    let part : before ≡ byte_at before 0 ∷ drop 1 before = grind in
+    let mismatch : ¬ (take (length pair) before ≡ pair) = grind in
+    let missed : morse.prefix pair before ≡ false =
+        grind only (mismatch, text_eq-eq pair (take (length pair) before)) in
+    let sizes = ap length first.1 ∙ length-append (encode c) tail in
+    let shorter : length after < length before = omega (sizes, encode_length c, ap length known.as_str-rest.ensures.value) in
+    let emitted : normalization.modernise (suc fuel) before ≡
+        normalization.modern_char c ++ normalization.modernise fuel after =
+        grind (part, missed, read, cut) in
+    let remaining = normalization.modernise fuel after in
+    let sequence = ap (λ made. made ++ remaining) known.append_modern.ensures.value ∙
+        append_assoc output (normalization.modern_char c) remaining ∙
+        ap (λ bytes. output ++ bytes) (sym emitted) ∙
+        sym (ap (λ n. output ++ normalization.modernise n before) count) ∙
+        known.loop-_step.invariant.1 in
+    let advance : (step + 1) % address_space known.target ≡ step + 1 =
+        mod-eq_of_lt (omega only (known.loop-_step-test.is, known.len.range)) in
+    let moved = ap (λ n. known.borrow-append_modern.new ++ normalization.modernise (length original - n) after) advance in
+    (omega (known.loop-_step.invariant.0, shorter, advance), moved ∙ sequence)
+
+pub normalize-modernise-returns : needs.normalize-modernise-returns-goal
+normalize-modernise-returns known =
+    let original = known.args.text.now in
+    let step = known.loop-_step._step in
+    let rest = known.loop-_step.rest.now in
+    let done : normalization.modernise (length original - step) rest ≡ [] =
+        elim known.after-loop-_step.branch [
+          | inl empty ↦ grind
+          | inr (inl empty) ↦ grind
+          | inr (inr exhausted) ↦
+            let zeroed : length original - step ≡ 0 = omega in
+            grind zeroed
+        ] in
+    grind (done, known.loop-_step.invariant.1)

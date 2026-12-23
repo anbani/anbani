@@ -67,12 +67,15 @@ cardinal_below_100 n =
       (let stem = get_or vigesimal (n / 20 - 1) [] in
        cond (eqb (n % 20) 0) (stem ++ i) (stem ++ da ++ get_or below_20 (n % 20) []))
 
-abbrev pub cardinal_below_1000 : ℕ → List ℕ
-cardinal_below_1000 n =
+abbrev pub cardinal_below_1000_style : ℕ → Bool → List ℕ
+cardinal_below_1000_style n spaced =
     let h = n / 100 in
     cond (eqb h 0) (cardinal_below_100 (n % 100))
       (let stem = get_or hundreds (h - 1) [] in
-       cond (eqb (n % 100) 0) (stem ++ i) (stem ++ [ 32 ] ++ cardinal_below_100 (n % 100)))
+       cond (eqb (n % 100) 0) (stem ++ i) (stem ++ cond spaced [ 32 ] [] ++ cardinal_below_100 (n % 100)))
+
+abbrev pub cardinal_below_1000 : ℕ → List ℕ
+cardinal_below_1000 n = cardinal_below_1000_style n true
 
 abbrev pub scale_head : ℕ → List ℕ → List ℕ
 scale_head multiplier stem =
@@ -145,7 +148,7 @@ without_spaces (b ∷ rest) = cond (eqb b 32) (without_spaces rest) (b ∷ witho
 
 abbrev pub ordinal_scale : ℕ → List ℕ → List ℕ
 ordinal_scale multiplier stem =
-    let joined = cond (ltb 1 multiplier) (without_spaces (cardinal_below_1000 multiplier)) [] in
+    let joined = cond (ltb 1 multiplier) (cardinal_below_1000_style multiplier false) [] in
     cond (same stem thousand) (me ++ joined ++ thousand ++ e)
       (me ++ remove_suffix joined i ++ stem ++ e)
 
@@ -189,6 +192,10 @@ fraction_word n =
     cond (eqb n 2) half
       (let word = ordinal_from n scales in
        cond (ends word first) (remove_suffix word first ++ fraction_first) (word ++ di))
+
+abbrev pub fraction_denominator : ℕ → Option (List ℕ)
+fraction_denominator d =
+    cond (leb 1 d && leb d 999999999999999999) (Some (fraction_word d)) None
 
 abbrev pub fraction : ℕ → ℕ → Option (List ℕ)
 fraction numerator denominator =

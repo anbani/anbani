@@ -2,7 +2,7 @@
 
 
 use super::cardinal::{
-    self, below_1000, magnitude, parse_compact, positive_words, BELOW_20, HUNDREDS, VIGESIMAL,
+    self, below_1000_style, magnitude, parse_compact, positive_words, HUNDREDS, VIGESIMAL,
 };
 use super::{fold, not_a_number, NumberError};
 use super::Error;
@@ -15,12 +15,26 @@ fn ordinal_stem(n: u16) -> &'static str
     ensures { result.now ≡ numbers.ordinal_stem n }
 {
     match n {
+        1 => "ერთ",
+        2 => "ორ",
+        3 => "სამ",
+        4 => "ოთხ",
+        5 => "ხუთ",
+        6 => "ექვს",
+        7 => "შვიდ",
         8 => "რვ",
         9 => "ცხრ",
-        _ => {
-            let w = BELOW_20[usize::from(n)];
-            w.strip_suffix('ი').unwrap_or(w)
-        }
+        10 => "ათ",
+        11 => "თერთმეტ",
+        12 => "თორმეტ",
+        13 => "ცამეტ",
+        14 => "თოთხმეტ",
+        15 => "თხუთმეტ",
+        16 => "თექვსმეტ",
+        17 => "ჩვიდმეტ",
+        18 => "თვრამეტ",
+        19 => "ცხრამეტ",
+        _ => "",
     }
 }
 
@@ -50,8 +64,18 @@ pub(crate) fn ordinal_below_1000(n: u16) -> String
     let (h, r) = (usize::from(n / 100), n % 100);
     match (h, r) {
         (0, _) => ordinal_below_100(r),
-        (_, 0) => format!("მე{}ე", HUNDREDS[h - 1]),
-        _ => format!("{} {}", HUNDREDS[h - 1], ordinal_below_100(r)),
+        (_, 0) => {
+            let mut word = String::from("მე");
+            word.push_str(HUNDREDS[h - 1]);
+            word.push('ე');
+            word
+        },
+        _ => {
+            let mut word = String::from(HUNDREDS[h - 1]);
+            word.push(' ');
+            word.push_str(&ordinal_below_100(r));
+            word
+        }
     }
 }
 
@@ -60,14 +84,17 @@ pub(crate) fn ordinal_scale(multiplier: u16, stem: &str) -> String
     requires { 1 ≤ multiplier × multiplier < 1000 }
     ensures { result ≡ numbers.ordinal_scale multiplier stem.now }
 {
-    let joined: String =
-        if multiplier > 1 { below_1000(multiplier).chars().filter(|c| *c != ' ').collect() } else { String::new() };
+    let joined =
+        if multiplier > 1 { below_1000_style(multiplier, false) } else { String::new() };
+    let mut output = String::from("მე");
     if stem == "ათას" {
-        format!("მე{joined}ათასე")
+        output.push_str(&joined);
     } else {
-        let joined = joined.strip_suffix('ი').unwrap_or(&joined);
-        format!("მე{joined}{stem}ე")
+        output.push_str(joined.strip_suffix("ი").unwrap_or(&joined));
     }
+    output.push_str(stem);
+    output.push('ე');
+    output
 }
 
 /// Ordinal words: `1` → `პირველი`, `21` → `ოცდამეერთე`, `102` → `ას მეორე`, `2000` → `მეორიათასე`.
@@ -216,7 +243,12 @@ pub fn parse_ordinal(text: &str) -> Result<i64, Error> {
 }
 
 #[total]
-fn fraction_word(den: i64) -> Result<String, Error> {
+fn fraction_word(den: i64) -> Result<String, Error>
+    ensures {
+        (d : ℕ) → den ≡ pos d →
+          elim result [ Ok text ↦ Some text | Err _ ↦ None ] ≡ numbers.fraction_denominator d
+    }
+{
     if den == 2 {
         return Ok(String::from("ნახევარი"));
     }

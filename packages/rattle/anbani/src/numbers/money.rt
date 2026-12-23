@@ -2,7 +2,7 @@
 //! Amounts are whole tetri (100 to the lari).
 
 
-use super::cardinal::{self, group, words, MAX};
+use super::cardinal::{self, group, unsigned_words, MAX};
 use super::{fold, not_a_number, NumberError};
 use super::Error;
 
@@ -20,7 +20,11 @@ pub fn format_lari(tetri: i64) -> Result<String, Error> {
 }
 
 #[total]
-fn split(tetri: i64) -> Result<(u64, u64), Error> {
+fn split(tetri: i64) -> Result<(u64, u64), Error>
+    ensures positive { (m : ℕ) → tetri ≡ pos m → result ≡ Ok (m / 100, m % 100) }
+    ensures negative { (m : ℕ) → 0 < m → tetri ≡ pos 0 -ℤ pos m → result ≡ Ok (m / 100, m % 100) }
+    ensures bounds { elim result [ Ok parts ↦ (parts.0 ≤ 999999999999999999) × (parts.1 < 100) | Err _ ↦ ⊤ ] }
+{
     let m = tetri.unsigned_abs();
     let lari = m / 100;
     if lari > MAX.unsigned_abs() {
@@ -45,17 +49,16 @@ pub fn lari_words(tetri: i64) -> Result<String, Error>
     }
 {
     let (lari, rest) = split(tetri)?;
-    let as_i64 = |v: u64| i64::try_from(v).unwrap_or(MAX);
     let mut out = String::from(if tetri < 0 { "მინუს " } else { "" });
     if lari > 0 || rest == 0 {
-        out.push_str(&words(as_i64(lari))?);
+        out.push_str(&unsigned_words(lari));
         out.push_str(" ლარი");
     }
     if rest > 0 {
         if lari > 0 {
             out.push_str(" და ");
         }
-        out.push_str(&words(as_i64(rest))?);
+        out.push_str(&unsigned_words(rest));
         out.push_str(" თეთრი");
     }
     Ok(out)

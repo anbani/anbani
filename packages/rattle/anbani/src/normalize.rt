@@ -83,6 +83,20 @@ pub fn normalize(text: &str, profile: Profile) -> String
 }
 
 #[total]
+fn append_modern(output: &mut String, c: char)
+    ensures { output.new ≡ output.old ++ normalization.modern_char c }
+{
+    match c {
+        'ჱ' => output.push('ე'),
+        'ჲ' => output.push('ი'),
+        'ჳ' => output.push_str("ვი"),
+        'ჴ' => output.push('ხ'),
+        'ჵ' => output.push('ო'),
+        _ => output.push(c),
+    }
+}
+
+#[total]
 fn modernise(text: &str) -> String
     ensures { result ≡ normalization.modernise (length text.now) text.now }
 {
@@ -100,14 +114,7 @@ fn modernise(text: &str) -> String
             Some(value) => value,
             None => break,
         };
-        match c {
-            'ჱ' => modern.push('ე'),
-            'ჲ' => modern.push('ი'),
-            'ჳ' => modern.push_str("ვი"),
-            'ჴ' => modern.push('ხ'),
-            'ჵ' => modern.push('ო'),
-            _ => modern.push(c),
-        }
+        append_modern(&mut modern, c);
         rest = chars.as_str();
     }
     modern

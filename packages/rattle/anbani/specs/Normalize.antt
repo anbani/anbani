@@ -7,6 +7,7 @@ from Rattle.core.specs.Text.Characters use first_character
 from Rattle.anbani.specs.Letters use mkhedruli, mtavruli, asomtavruli, nuskhuri
 use Rattle.anbani.specs.Alphabet as alphabet
 from Rattle.anbani.specs.Morse use prefix
+from Rattle.anbani.specs use in_ranges
 
 abbrev pub is_invisible : ℕ → Bool
 is_invisible c =
@@ -17,7 +18,6 @@ is_invisible c =
 abbrev pub is_apostrophe_variant : ℕ → Bool
 is_apostrophe_variant c = eqb c 8217 || eqb c 700 || eqb c 96 || eqb c 180 || eqb c 699
 
-from Rattle.anbani.specs use in_ranges
 
 abbrev pub fold_bytes : ℕ → List ℕ
 fold_bytes c =
