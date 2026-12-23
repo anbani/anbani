@@ -48,7 +48,7 @@ modernise (suc fuel) (c ∷ rest) =
       ((cond (eqb c 4337) [ 4308 ]
         (cond (eqb c 4338) [ 4312 ]
           (cond (eqb c 4339) [ 4309, 4312 ]
-            (cond (eqb c 4340) [ 4334 ] (cond (eqb c 4341) [ 4317 ] [ c ]))))
+            (cond (eqb c 4340) [ 4334 ] (cond (eqb c 4341) [ 4317 ] [ c ])))))
       ++ modernise fuel rest)
 
 abbrev pub normalize : ℕ → List ℕ → List ℕ
