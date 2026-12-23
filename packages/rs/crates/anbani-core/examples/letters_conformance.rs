@@ -1,5 +1,5 @@
 //! Exhaustive stable comparison stream for Anbani's native letter numeral languages.
-use anbani_core::numbers::letters::{Convention, LETTERS_MAX, from_letters, to_letters};
+use anbani_core::numbers::letters::{from_letters, to_letters, Convention, LETTERS_MAX};
 
 fn main() {
     for convention in [Convention::Classic, Convention::ClassicU] {

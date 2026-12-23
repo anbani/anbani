@@ -179,26 +179,21 @@ fn dispatch(operation: &str, text: &str, arguments: &[String]) -> u8 {
             }
         }
         "numbers.letters" => {
-            let convention = if arguments.is_empty() {
-                anbani::letter_numbers::Convention::CLASSIC
-            } else if arguments.len() == 1 {
-                match anbani::letter_numbers::Convention::parse(arguments[0].as_str()) {
-                    Some(value) => value,
-                    None => { eprintln!("unknown letter-numeral convention"); return 2; }
-                }
-            } else {
-                eprintln!("unexpected argument");
+            if arguments.len() != 1 {
+                eprintln!("expected a letter-numeral convention");
                 return 2;
+            }
+            let convention = match anbani::letter_numbers::Convention::parse(arguments[0].as_str()) {
+                Some(value) => value,
+                None => { eprintln!("unknown letter-numeral convention"); return 2; }
             };
-            match text.trim().parse::<u32>() {
-                Ok(number) => match anbani::letter_numbers::to_letters(number, convention) {
-                    Ok(value) => { print_json_string(value.as_str()); 0 }
-                    Err(_) => { eprintln!("letter numeral out of range"); 2 }
-                },
-                Err(_) => match anbani::letter_numbers::from_letters(text) {
-                    Ok(value) => { println!("{}", value); 0 }
-                    Err(_) => { eprintln!("invalid letter numeral"); 2 }
-                }
+            let number = match text.parse::<u32>() {
+                Ok(value) => value,
+                Err(_) => { eprintln!("expected an integer letter numeral value"); return 2; }
+            };
+            match anbani::letter_numbers::to_letters(number, convention) {
+                Ok(value) => { print_json_string(value.as_str()); 0 }
+                Err(_) => { eprintln!("letter numeral out of range"); 2 }
             }
         }
         "nlp.georgianise" => {

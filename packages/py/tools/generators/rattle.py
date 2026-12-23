@@ -400,7 +400,7 @@ def letter_number_files(alphabets: dict[str, list[str]]) -> dict[Path, bytes]:
         "abbrev pub four_hundred_u : ℕ",
         f"four_hundred_u = {ord(alternate)}",
         "abbrev pub digits : List (List ℕ)",
-        "digits = [ " + ", ".join("[" + ", ".join(str(ord(c)) for c in row) + "]" for row in digits) + " ]", "",
+        "digits = [ " + ", ".join("[ " + ", ".join(str(ord(c)) for c in row) + " ]" for row in digits) + " ]", "",
     ]
     return {LETTER_NUMBERS_OUT: "\n".join(runtime).encode("utf-8"),
             LETTER_NUMBERS_SPEC_OUT: "\n".join(specifications).encode("utf-8")}
