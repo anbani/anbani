@@ -103,6 +103,8 @@ def distribution_outputs(root: Path, manifest: dict) -> dict[Path, bytes]:
         Path("packages/py/anbani/spec/golden.json"): "golden.json",
         Path("packages/js/textart/spec/golden-art.json"): "golden-art.json",
         Path("packages/rattle/spec/golden.json"): "golden.json",
+        Path("packages/rattle/spec/golden-rs.json"): "golden-rs.json",
+        Path("packages/rattle/spec/golden-art.json"): "golden-art.json",
     }
     snapshots.update({Path("packages/rs/crates/anbani-api/tests/spec") / name: name for name in ("golden.json", "golden-rs.json", "golden-art.json")})
     for target, name in snapshots.items():

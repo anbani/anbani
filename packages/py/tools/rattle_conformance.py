@@ -15,6 +15,13 @@ class DomainError(ValueError):
     """The executable rejected a request according to its operation contract."""
 
 
+SUITE_FIELDS = {"golden.json": "operations", "golden-rs.json": "extended_operations", "golden-art.json": "art_operations"}
+
+
+def supported_operations(support: dict) -> set[str]:
+    return {operation for field in SUITE_FIELDS.values() for operation in support.get(field, [])}
+
+
 def validate_conversion_scope(support: dict, operations: set[str]) -> None:
     scope = support.get("conversion_scope")
     if scope is not None and (scope != "non-morse" or support.get("status") != "preview"
@@ -34,23 +41,36 @@ def supports_vector(support: dict, vector: dict) -> bool:
 
 
 def select_fixtures(support: dict, fixtures: list) -> list:
-    operations = support.get("operations")
     if support.get("schema") != 1 or support.get("status") not in {"preview", "stable"}:
         raise ValueError("invalid Rattle support schema or status")
-    if not isinstance(operations, list) or not operations or any(type(op) is not str for op in operations):
-        raise ValueError("Rattle operation list must contain strings")
-    requested = set(operations)
-    if len(requested) != len(operations):
-        raise ValueError("Rattle support contains duplicate operation IDs")
-    available = {vector["id"] for _, data in fixtures for vector in data["vectors"]}
-    if not requested <= available:
-        raise ValueError(f"Rattle support declares unknown operations: {sorted(requested - available)}")
-    if support["status"] == "stable" and requested != available:
-        raise ValueError(f"stable Rattle support is missing operations: {sorted(available - requested)}")
-    validate_conversion_scope(support, requested)
-    selected = [(name, {**data, "vectors": [vector for vector in data["vectors"] if supports_vector(support, vector)]})
-                for name, data in fixtures]
-    print(f"Rattle coverage: {len(requested)}/{len(available)} operations")
+    names = {name for name, _ in fixtures}
+    for name, field in SUITE_FIELDS.items():
+        if field in support and name not in names:
+            raise ValueError(f"Rattle support declares absent fixture suite {name}")
+    selected = []
+    for name, data in fixtures:
+        field = SUITE_FIELDS.get(name)
+        if field is None:
+            raise ValueError(f"unknown Rattle fixture suite {name}")
+        operations = support.get(field, [])
+        if not isinstance(operations, list) or any(type(op) is not str for op in operations) or (field == "operations" and not operations):
+            raise ValueError(f"invalid Rattle {field} list")
+        requested = set(operations)
+        if len(requested) != len(operations):
+            raise ValueError("Rattle support contains duplicate operation IDs")
+        available = {vector["id"] for vector in data["vectors"]}
+        if not requested <= available:
+            raise ValueError(f"Rattle support declares unknown operations in {name}: {sorted(requested - available)}")
+        if field == "operations" and support["status"] == "stable" and requested != available:
+            raise ValueError(f"stable Rattle support is missing operations: {sorted(available - requested)}")
+        if field == "operations":
+            validate_conversion_scope(support, requested)
+            chosen = [vector for vector in data["vectors"] if supports_vector(support, vector)]
+        else:
+            chosen = [vector for vector in data["vectors"] if vector["id"] in requested]
+        selected.append((name, {**data, "vectors": chosen}))
+        if requested:
+            print(f"Rattle coverage {name}: {len(chosen)}/{len(data['vectors'])} vectors, {len(requested)}/{len(available)} operations")
     return selected
 
 
@@ -92,7 +112,7 @@ def verify_capabilities(executable: Path, support: dict) -> None:
     operations = json.loads(result.stdout)
     if not isinstance(operations, list) or any(type(op) is not str for op in operations):
         raise ValueError("Rattle CLI capabilities is not a list of operation IDs")
-    if len(set(operations)) != len(operations) or set(operations) != set(support["operations"]):
+    if len(set(operations)) != len(operations) or set(operations) != supported_operations(support):
         raise ValueError("Rattle executable capabilities differ from the support manifest")
 
 
@@ -104,7 +124,8 @@ def main() -> int:
     args = parser.parse_args()
     support = json.loads(args.support.read_text(encoding="utf-8"))
     try:
-        fixtures = select_fixtures(support, load_fixtures(["golden.json"], args.spec_dir))
+        suites = [name for name, field in SUITE_FIELDS.items() if field in support]
+        fixtures = select_fixtures(support, load_fixtures(suites, args.spec_dir))
         executable = args.cli.resolve(strict=True)
         verify_capabilities(executable, support)
     except (OSError, ValueError) as error:

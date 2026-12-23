@@ -99,6 +99,30 @@ class RattleDataTests(unittest.TestCase):
             expected = [f"({rs_str(masked)}, {rs_str(ngram)})," for masked, ngram in pairs]
             self.assertEqual(actual, expected)
 
+    def test_letter_number_tables_cover_both_conventions(self):
+        import re
+        alphabets = json.loads((REPO_ROOT / "common/data/scripts/letters.json").read_text())["alphabets"]
+        digits, high, alternate = rattle.letter_number_data(alphabets)
+        values = dict(rattle.numeral_table(alphabets))
+        reference = (REPO_ROOT / "packages/rs/crates/anbani-core/src/numbers/letters.rs").read_text()
+        additive = reference.split("const ADDITIVE", 1)[1].split("];", 1)[0]
+        expected = dict((int(value), glyph) for value, glyph in re.findall(r"\((\d+), '([^']+)'\)", additive))
+        actual = {digit * 10 ** place: char for place, row in enumerate(digits) for digit, char in enumerate(row, 1)}
+        actual[10000] = high
+        self.assertEqual(actual, expected)
+        self.assertEqual(values[ord(alternate)], 400)
+        for alternate_convention in (False, True):
+            for number in range(1, 20000):
+                written = [high] if number >= 10000 else []
+                for place in range(3, -1, -1):
+                    digit = number // 10 ** place % 10
+                    if digit:
+                        written.append(alternate if alternate_convention and place == 2 and digit == 4 else digits[place][digit - 1])
+                summands = [values[ord(char)] for char in written]
+                self.assertEqual(sum(summands), number)
+                orders = [len(str(value)) for value in summands]
+                self.assertEqual(orders, sorted(set(orders), reverse=True))
+
     def test_rattle_generated_bytes_are_current(self):
         for path, expected in rattle.render(REPO_ROOT).items():
             self.assertEqual((REPO_ROOT / path).read_bytes(), expected)
@@ -115,18 +139,21 @@ class RattleDataTests(unittest.TestCase):
 
 class RattleConformanceTests(unittest.TestCase):
     def setUp(self):
-        self.fixtures = load_fixtures(["golden.json"])
+        self.fixtures = load_fixtures(["golden.json", "golden-rs.json", "golden-art.json"])
         self.support = json.loads((REPO_ROOT / "packages/rattle/support.json").read_text())
 
     def test_declared_operations_select_complete_shared_vectors(self):
         selected = select_fixtures(self.support, self.fixtures)
-        vectors = [v for _, data in selected for v in data["vectors"]]
-        self.assertEqual({v["id"] for v in vectors}, set(self.support["operations"]))
-        self.assertEqual(len(vectors), 124)
+        vectors = dict((name, data["vectors"]) for name, data in selected)
+        self.assertEqual({v["id"] for v in vectors["golden.json"]}, set(self.support["operations"]))
+        self.assertEqual(len(vectors["golden.json"]), 124)
+        self.assertEqual([v["id"] for v in vectors["golden-rs.json"]], ["numbers.letters", "numbers.letters"])
+        self.assertEqual(vectors["golden-art.json"], [])
 
     def test_alphabet_preview_selects_72_non_morse_vectors(self):
         support = {**self.support, "status": "preview", "conversion_scope": "non-morse",
-                   "operations": ["core.classify", "toolkit.numeric_value", "core.convert", "core.interpret"]}
+                   "operations": ["core.classify", "toolkit.numeric_value", "core.convert", "core.interpret"],
+                   "extended_operations": [], "art_operations": []}
         selected = select_fixtures(support, self.fixtures)
         vectors = [v for _, data in selected for v in data["vectors"]]
         self.assertEqual(len(vectors), 72)
@@ -140,13 +167,13 @@ class RattleConformanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing operations"):
             select_fixtures(incomplete, self.fixtures)
         stable = select_fixtures({**self.support, "status": "stable"}, self.fixtures)
-        self.assertEqual(sum(len(data["vectors"]) for _, data in stable), 124)
+        self.assertEqual(len(dict(stable)["golden.json"]["vectors"]), 124)
 
     def test_conversion_options_and_capabilities_match_the_native_cli(self):
         self.assertEqual(command_arguments("core.convert", ["ა", "mkhedruli", "shanidziseuli", {"verse": True, "sentence_caps": False}]),
                          ["ა", "mkhedruli", "shanidziseuli", "--verse", "--no-sentence-caps"])
         self.assertEqual(command_arguments("core.convert", ["ა", "mkhedruli", "shanidziseuli", {"verse": "yes"}])[-1], "--invalid-option")
-        with patch("rattle_conformance.subprocess.run", return_value=subprocess.CompletedProcess([], 0, json.dumps(self.support["operations"]), "")):
+        with patch("rattle_conformance.subprocess.run", return_value=subprocess.CompletedProcess([], 0, json.dumps(self.support["operations"] + self.support["extended_operations"] + self.support["art_operations"]), "")):
             verify_capabilities(Path("/abs/anbani-rattle"), self.support)
         with patch("rattle_conformance.subprocess.run", return_value=subprocess.CompletedProcess([], 0, '[]', "")):
             with self.assertRaisesRegex(ValueError, "differ"):
@@ -167,6 +194,23 @@ class RattleConformanceTests(unittest.TestCase):
             call_cli(Path("/abs/anbani-rattle"), "core.classify", ["ა\0\n"])
         process.assert_called_once_with(["/abs/anbani-rattle", "call-stdin", "core.classify"], input="ა\0\n",
                                         capture_output=True, encoding="utf-8", timeout=60, check=False)
+
+    def test_exhaustive_sweep_comparison_counts_and_hashes_actual_bytes(self):
+        import hashlib
+        import importlib.util
+        path = REPO_ROOT / "packages/py/tools/rattle-build.py"
+        spec = importlib.util.spec_from_file_location("rattle_build_test", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        stream = b"test-pair\n" * 39998
+        source = "a" * 40
+        self.assertEqual(module.compare_letter_sweep(stream, stream, source), {
+            "pairs": 39998, "sha256": hashlib.sha256(stream).hexdigest(), "rust_source_sha": source,
+        })
+        with self.assertRaisesRegex(ValueError, "exhaustive Rust reference"):
+            module.compare_letter_sweep(stream, stream + b"x", source)
+        with self.assertRaisesRegex(ValueError, "exhaustive Rust reference"):
+            module.compare_letter_sweep(b"x\n", b"x\n", source)
 
     def test_infrastructure_failure_does_not_satisfy_error_fixture(self):
         fixture = [("golden.json", {"vectors": [{"id": "example", "args": [], "raises": True}], "float_tolerance": 0})]

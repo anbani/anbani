@@ -70,6 +70,10 @@ class RattleReleaseTests(unittest.TestCase):
                   "anbani/src/lib.rt": "code", "anbani/specs/Lib.antt": "spec", "anbani/proofs/Lib.antt": "proof",
                   "cli/BUILD.bazel": "build", "cli/src/main.rt": "code", "spec/golden.json": json.dumps(self.golden),
                   "examples/consumer/MODULE.bazel": "module"}
+        if "extended_operations" in self.support:
+            source["spec/golden-rs.json"] = json.dumps({"vectors": [{"id": "numbers.letters"}, {"id": "numbers.letters"}, {"id": "numbers.words"}]})
+        if "art_operations" in self.support:
+            source["spec/golden-art.json"] = json.dumps({"vectors": [{"id": "art.render"}]})
         self.archive(self.names["rattle-source"], source)
         self.archive(self.names["rattle-cli"], {**common, "anbani-rattle": self.elf, "rattle-LICENSE": "Apache", "rattle-NOTICE": "Notices"})
         (self.root / self.names["rattle-proof-report"]).write_text(json.dumps(self.report))
@@ -110,7 +114,7 @@ class RattleReleaseTests(unittest.TestCase):
 
         with patch.object(pipeline, "ROOT", repo), patch.object(pipeline.release, "git", return_value=self.sha) as git, \
                 patch.object(pipeline, "package_release") as pack, patch.object(pipeline, "consumer", side_effect=consumer):
-            pipeline.rehearse_release(self.root / "cli", out, evidence)
+            pipeline.rehearse_release(self.root / "cli", None, out, evidence)
         git.assert_called_once_with(repo, "rev-parse", "HEAD")
         self.assertEqual(pack.call_args.args[0].source_sha, self.sha)
         self.assertEqual(release.validate_manifest(self.context, out)["source_sha"], self.sha)
@@ -142,6 +146,39 @@ class RattleReleaseTests(unittest.TestCase):
         self.report["claims"] = ["An unrelated claim."]
         (self.root / self.names["rattle-proof-report"]).write_text(json.dumps(self.report))
         with self.assertRaisesRegex(release.ReleaseError, "claims differ"):
+            release.create_manifest(self.context, self.root)
+
+    def test_extended_coverage_and_sweep_are_bound_to_the_report(self):
+        self.support["extended_operations"] = ["numbers.letters"]
+        self.support["art_operations"] = []
+        self.report["extended_suites"] = {
+            "golden-rs.json": {"operations": ["numbers.letters"], "fixture_count": 2, "available_fixture_count": 3},
+            "golden-art.json": {"operations": [], "fixture_count": 0, "available_fixture_count": 1},
+        }
+        self.report["letter_sweep"] = {"pairs": 39998, "sha256": "d" * 64, "rust_source_sha": self.sha}
+        self.payload()
+        release.create_manifest(self.context, self.root)
+        self.assertTrue(release.validate_manifest(self.context, self.root))
+        consumer = {"schema": 1, "source_sha": self.sha, "version": self.version,
+                    "manifest_sha256": release.digest(self.root / release.MANIFEST),
+                    "binary_conformance": True, "external_source": True, "negative_input": True,
+                    "letter_sweep": dict(self.report["letter_sweep"])}
+        release.validate_rattle_consumer(self.context, self.root, consumer)
+        consumer["letter_sweep"]["sha256"] = "e" * 64
+        with self.assertRaisesRegex(release.ReleaseError, "sweep differs"):
+            release.validate_rattle_consumer(self.context, self.root, consumer)
+
+    def test_extended_coverage_rejects_unverified_operation_or_sweep(self):
+        self.support["extended_operations"] = ["numbers.letters"]
+        self.report["extended_suites"] = {
+            "golden-rs.json": {"operations": ["numbers.letters"], "fixture_count": 1, "available_fixture_count": 3},
+        }
+        self.payload()
+        with self.assertRaisesRegex(release.ReleaseError, "extended coverage differs"):
+            release.create_manifest(self.context, self.root)
+        self.report["extended_suites"]["golden-rs.json"]["fixture_count"] = 2
+        self.payload()
+        with self.assertRaisesRegex(release.ReleaseError, "every value"):
             release.create_manifest(self.context, self.root)
 
     def test_compiler_qualification_identity_is_bound_to_release_payload(self):

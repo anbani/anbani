@@ -50,6 +50,7 @@ pub mod Support
 pub mod AlphabetSupport
 pub mod MorseSupport
 pub mod SharedSupport
+pub mod LetterNumbersSupport
 
 pub script-classify_mask-loop-c-init : needs.script-classify_mask-loop-c-init-goal
 script-classify_mask-loop-c-init known =

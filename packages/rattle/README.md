@@ -37,6 +37,7 @@ The typed library surface includes script classification, additive numeric value
 - `anbani::morse::{encode, decode, Profile}` (Mkhedruli and Laz Latin)
 - `anbani::nlp::{expand, contract, expand_text, contract_text, georgianise, latinise, word_tokenize, sentence_tokenize, paragraph_tokenize, cleanup}`
 - `anbani::statistics::{count_normalized, count, frequency, friedman_ratio, friedman}`
+- `anbani::letter_numbers::{to_letters, from_letters, roundtrip, Convention}` for the two classic conventions, with validated descending decimal orders
 
 Numeric overflow is represented by `None`; conversion and Morse domain failures have typed errors. Conversion covers the positional and bicameral scripts, with sentence, verse and apostrophe capitalization controls. The normalized count table and Friedman ratio expose exact integer results alongside floating-point statistics.
 
@@ -52,6 +53,8 @@ anbani-rattle call core.interpret 'anbani' mkhedruli
 anbani-rattle call morse.encode 'ანბანი' mkhedruli
 anbani-rattle call nlp.word_tokenize 'გამარჯობა, მსოფლიო!'
 anbani-rattle call toolkit.frequency 'აბ ბ'
+anbani-rattle call numbers.letters 1846 classic
+anbani-rattle call numbers.letters 'ჩყმვ'
 printf '%s' 'ანბანი' | anbani-rattle call-stdin core.classify
 ```
 
@@ -67,4 +70,4 @@ bazel test --define checked=off //...
 bazel run //anbani:anbani.dev -- --only PREFIX
 ```
 
-The development target shows unresolved proof goals. Release builds require the ordinary checked library and whole-program verdict, the proved test harness, shared fixture conformance, a negative proof control, and a fresh external source consumer. The release includes the tested capabilities, source revision, compiler and binary digests, and proof evidence. The upstream [threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md) describes the trusted base and known limitations. The target is intended for research and trusted inputs.
+The development target shows unresolved proof goals. The separate extended-suite manifest records Rust-only and art fixture coverage. When letter numerals are included, the release check compares all 39,998 value/convention pairs against the Rust reference stream at the exact tagged source revision, and requires the same result from the archived CLI. Release builds require the ordinary checked library and whole-program verdict, the proved test harness, shared fixture conformance, a negative proof control, and a fresh external source consumer. The release includes the tested capabilities, source revision, compiler and binary digests, and proof evidence. The upstream [threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md) describes the trusted base and known limitations. The target is intended for research and trusted inputs.

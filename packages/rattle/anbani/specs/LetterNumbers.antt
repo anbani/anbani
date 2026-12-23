@@ -1,0 +1,77 @@
+-- Georgian additive numeral notation with one descending decimal order per letter.
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, leb, ltb, not, ℕ,
+    ◌%◌, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌∷◌
+from native.List use get_or
+from std.List use reverse
+from Rattle.core.specs.Text.Utf8 use encode_all
+from Rattle.anbani.specs.Letters use numerals
+from Rattle.anbani.specs.LetterNumbersData use digits, four_hundred_u, ten_thousand
+from Rattle.anbani.specs.Bicameral use whitespace
+
+abbrev pub value_in : ℕ → List (ℕ × ℕ) → ℕ
+value_in _ [] = 0
+value_in c (entry ∷ rest) = cond (eqb c entry.0) entry.1 (value_in c rest)
+
+abbrev pub value : ℕ → ℕ
+value c = value_in c numerals
+
+abbrev pub order : ℕ → ℕ
+order n =
+    cond (ltb n 10) 0
+      (cond (ltb n 100) 1
+        (cond (ltb n 1000) 2
+          (cond (ltb n 10000) 3 4)))
+
+abbrev pub digit_letter : ℕ → ℕ → Bool → List ℕ
+digit_letter place digit alternate =
+    cond (eqb digit 0) []
+      [ cond (eqb place 2 && eqb digit 4 && alternate) four_hundred_u
+          (get_or (get_or digits place []) (digit - 1) 0) ]
+
+abbrev pub encode_chars : ℕ → Bool → List ℕ
+encode_chars n alternate =
+    (cond (leb 10000 n) [ ten_thousand ] []) ++
+    digit_letter 3 (n / 1000 % 10) alternate ++
+    digit_letter 2 (n / 100 % 10) alternate ++
+    digit_letter 1 (n / 10 % 10) alternate ++
+    digit_letter 0 (n % 10) alternate
+
+abbrev pub encode : ℕ → Bool → Option (List ℕ)
+encode n alternate =
+    cond (leb 1 n && leb n 19999) (Some (encode_all (encode_chars n alternate))) None
+
+abbrev pub is_trim_space : ℕ → Bool
+is_trim_space c = whitespace c && not (leb 28 c && leb c 31)
+
+abbrev pub trim_front : List ℕ → List ℕ
+trim_front [] = []
+trim_front (c ∷ rest) =
+    cond (is_trim_space c) (trim_front rest) (c ∷ rest)
+
+abbrev pub trim : List ℕ → List ℕ
+trim chars = reverse (trim_front (reverse (trim_front chars)))
+
+abbrev pub read_from : ℕ → List ℕ → Option ℕ
+read_from _ [] = Some 0
+read_from previous (c ∷ rest) =
+    let v = value c in
+    cond (eqb v 0) None
+      (cond (ltb (order v) previous)
+        (elim (read_from (order v) rest) [
+          Some remaining ↦ Some (v + remaining)
+          | None ↦ None
+        ]) None)
+
+abbrev pub accumulate : ℕ → ℕ → List ℕ → Option ℕ
+accumulate previous total chars = elim (read_from previous chars) [
+  Some value ↦ Some (total + value)
+  | None ↦ None
+]
+
+abbrev pub decode_chars : List ℕ → Option ℕ
+decode_chars [] = None
+decode_chars (head ∷ rest) = read_from 5 (head ∷ rest)
+
+abbrev pub decode : List ℕ → Option ℕ
+decode chars = decode_chars (trim chars)

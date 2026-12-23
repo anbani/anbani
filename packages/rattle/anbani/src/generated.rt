@@ -5,3 +5,4 @@ pub mod names;
 pub mod morse;
 pub mod contractions;
 pub mod ngrams;
+pub mod letter_numbers;

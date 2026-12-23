@@ -50,6 +50,14 @@ class SelectionTests(unittest.TestCase):
                 self.assertFalse(selected["python"])
                 self.assertFalse(selected["textart"])
 
+    def test_rust_reference_inputs_also_select_rattle_comparison(self):
+        for path in ("packages/rs/crates/anbani-core/src/numbers/letters.rs",
+                     "packages/rs/crates/anbani-core/examples/letters_conformance.rs",
+                     "packages/rs/Cargo.lock"):
+            with self.subTest(path=path):
+                self.assertTrue(ci.select([path])["rattle"])
+        self.assertFalse(ci.select(["packages/js/native/index.cjs"])["rattle"])
+
     def test_js_workspace_inputs_cover_both_js_packages_and_native_packing(self):
         for path in ("packages/js/package.json", "packages/js/package-lock.json"):
             selected = ci.select([path])

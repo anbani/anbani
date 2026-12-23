@@ -30,6 +30,11 @@
     "Kartvelian Morse encoding and decoding follow the canonical code table, reserved token rules, Unicode escapes and Laz Latin longest-match profile.",
     "Contraction and expansion follow the canonical maps and longest-first boundary rules; tokenization and cleanup follow the explicit Georgian character, punctuation and casing rules.",
     "Character counts over normalized text follow the default character class; the Friedman numerator and denominator are exact integer ratios of the resulting counts.",
+    "Classic and classic-u letter numerals encode 1 through 19,999 in descending decimal orders and decode the encoded value under either convention.",
     "Mkhedruli Morse round-trip preserves every valid UTF-8 string, including Unicode escape tokens."
-  ]
+  ],
+  "extended_operations": [
+    "numbers.letters"
+  ],
+  "art_operations": []
 }

@@ -8,6 +8,7 @@ pub mod morse;
 pub mod numerals;
 pub mod nlp;
 pub mod statistics;
+pub mod letter_numbers;
 pub mod script;
 
 pub const VERSION: &str = "4.0.0";

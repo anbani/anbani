@@ -240,7 +240,9 @@ def load_context(root, tag, api=None, *, check_remote=True):
         library = source("packages/rattle/anbani/src/lib.rt").decode()
         require(f'module(name = "anbani", version = "{version}")' in module, "tag version differs from Rattle Bazel module")
         require(f'pub const VERSION: &str = "{version}";' in library, "tag version differs from Rattle library")
-        operations = validate_rattle_support(js("packages/rattle/support.json"), js("common/spec/golden.json"), version)
+        support = js("packages/rattle/support.json")
+        operations = validate_rattle_support(support, js("common/spec/golden.json"), version)
+        rattle_extended_coverage(support, lambda name: js("common/spec/" + name))
         if check_remote:
             require_rattle_preview(operations)
     else:
@@ -501,6 +503,34 @@ def validate_rattle_support(support, golden, version):
     return requested
 
 
+def rattle_extended_coverage(support, read_suite):
+    coverage = {}
+    for field, suite in (("extended_operations", "golden-rs.json"), ("art_operations", "golden-art.json")):
+        if field not in support:
+            continue
+        operations = support[field]
+        require(isinstance(operations, list) and all(type(op) is str for op in operations),
+                f"invalid Rattle {field} list")
+        requested = set(operations)
+        require(len(requested) == len(operations), f"duplicate Rattle {field} operation")
+        vectors = read_suite(suite)["vectors"]
+        available = {vector["id"] for vector in vectors}
+        require(requested <= available, f"Rattle support names an unknown {suite} operation")
+        coverage[suite] = {"operations": sorted(requested),
+                           "fixture_count": sum(vector["id"] in requested for vector in vectors),
+                           "available_fixture_count": len(vectors)}
+    return coverage
+
+
+def validate_letter_sweep(evidence, source_sha):
+    require(isinstance(evidence, dict) and evidence.get("pairs") == 39998,
+            "Rattle letter numeral sweep must compare every value under both conventions")
+    require(evidence.get("rust_source_sha") == source_sha,
+            "Rattle letter numeral reference differs from the exact tagged source")
+    require(isinstance(evidence.get("sha256"), str) and re.fullmatch(r"[0-9a-f]{64}", evidence["sha256"]),
+            "Rattle letter numeral sweep digest is invalid")
+
+
 def require_rattle_preview(operations):
     minimum = {"core.classify", "core.convert", "core.interpret", "toolkit.numeric_value", "morse.encode", "morse.decode"}
     require(minimum <= operations, "Rattle preview requires completed conversion, interpretation and Morse support")
@@ -551,6 +581,9 @@ def rattle_proof_report(context, path):
     require(assumptions.get("upstream_threat_model") ==
             f"https://github.com/anthropics/rattle/blob/{report['upstream_commit']}/rattle/docs/THREAT_MODEL.md",
             "Rattle proof report lacks the pinned upstream threat model")
+    require(isinstance(report.get("extended_suites", {}), dict), "invalid Rattle extended suite evidence")
+    if "letter_sweep" in report:
+        validate_letter_sweep(report["letter_sweep"], context.source_sha)
     return report
 
 
@@ -592,12 +625,17 @@ def validate_rattle_payload_set(context, artifacts):
         support = json_read(support_bytes, "Rattle support")
         golden = json_read(source.extractfile(prefix + "spec/golden.json").read(), "Rattle golden fixtures")
         operations = validate_rattle_support(support, golden, context.version)
+        extended = rattle_extended_coverage(
+            support, lambda name: json_read(source.extractfile(prefix + "spec/" + name).read(), name))
         lock = source.extractfile(prefix + "toolchain.lock.json").read()
         compiler = json_read(source.extractfile(prefix + "compiler.lock.json").read(), "Rattle compiler lock")
     require(set(report["operations"]) == operations and len(report["operations"]) == len(operations), "Rattle proof coverage differs from support manifest")
     require(report["claims"] == support.get("proof_claims"), "Rattle proof claims differ from support manifest")
     require(report.get("conversion_scope") == support.get("conversion_scope"), "Rattle proof conversion scope differs from support manifest")
     require(report["fixture_count"] == sum(supports_vector(support, vector) for vector in golden["vectors"]), "Rattle proof fixture count differs from support manifest")
+    require(report.get("extended_suites", {}) == extended, "Rattle proof extended coverage differs from support manifest")
+    if "numbers.letters" in extended.get("golden-rs.json", {}).get("operations", []):
+        validate_letter_sweep(report.get("letter_sweep"), context.source_sha)
     require(hashlib.sha256(lock).hexdigest() == report["toolchain_lock_sha256"], "Rattle proof report toolchain lock mismatch")
     require(json_read(lock, "Rattle toolchain lock")["upstream"]["commit"] == report["upstream_commit"], "Rattle proof upstream SHA mismatch")
     validate_rattle_compiler_lock(compiler, report["toolchain_lock_sha256"], report["upstream_commit"])
@@ -614,16 +652,30 @@ def validate_rattle_consumer(context, artifacts, report):
     require(report.get("source_sha") == context.source_sha and report.get("version") == context.version, "Rattle consumer report source/version mismatch")
     require(report.get("manifest_sha256") == digest(artifacts / MANIFEST), "Rattle consumer report refers to different stored payloads")
     require(all(report.get(key) is True for key in ("binary_conformance", "external_source", "negative_input")), "Rattle consumer checks are incomplete")
+    proof_path = artifacts / rattle_asset_names(context.version)["rattle-proof-report"]
+    if proof_path.exists():
+        proof = rattle_proof_report(context, proof_path)
+        if "letter_sweep" in proof:
+            require(report.get("letter_sweep") == proof["letter_sweep"], "downloaded Rattle letter numeral sweep differs from build evidence")
 
 
 def rattle_release_body(context, report):
     operations = "\n".join(f"- `{operation}`" for operation in report["operations"])
     claims = "\n".join(f"- {claim}" for claim in report["claims"])
+    extended = "".join(
+        f"- `{suite}`: {evidence['fixture_count']}/{evidence['available_fixture_count']} vectors "
+        f"({', '.join(evidence['operations']) or 'none'})\n"
+        for suite, evidence in sorted(report.get("extended_suites", {}).items())
+    )
+    if "letter_sweep" in report:
+        extended += f"- Letter numerals: {report['letter_sweep']['pairs']} Rust/Rattle comparison pairs.\n"
+    extended = ("## Extended coverage\n\n" + extended + "\n") if extended else ""
     return (f"Source commit `{context.source_sha}`\n\n"
             f"Linux x86-64-v3 native Rattle library and CLI. The compiler is pinned to upstream `{report['upstream_commit']}`. "
             f"[Compiler qualification](https://github.com/anbani/anbani/actions/runs/{report['qualification_run_id']}).\n\n"
             f"## Supported operations\n\n{operations}\n\n"
             f"## Proof claims\n\n{claims}\n\n"
+            f"{extended}"
             f"{report['fixture_count']} canonical vectors and fresh downloaded binary/source consumer checks passed. "
             "See proof-report.json, release-manifest.json and SHA256SUMS for build evidence and digests.\n\n"
             "Rattle is an upstream research preview. See its [threat model](https://github.com/anthropics/rattle/blob/"

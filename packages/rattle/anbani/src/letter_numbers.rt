@@ -1,0 +1,195 @@
+//! Validated Georgian additive numerals, distinct from the sum-anything reader.
+use crate::generated::letter_numbers::{DIGITS, FOUR_HUNDRED_U, TEN_THOUSAND};
+use crate::numerals::numeral_of;
+
+ghost { use Rattle.anbani.specs.LetterNumbers as letters };
+ghost { from Rattle.core.specs.Text.Utf8 use Encodes, encode_all };
+ghost { from native.List use length, drop, take };
+ghost { from std.List use reverse };
+
+pub const LETTERS_MAX: u32 = 19_999;
+
+/// The classic conventions differ only in their glyph for 400.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Convention {
+    alternate: bool,
+}
+
+impl Convention {
+    pub const CLASSIC: Self = Self { alternate: false };
+    pub const CLASSIC_U: Self = Self { alternate: true };
+
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "classic" => Some(Self::CLASSIC),
+            "classic-u" => Some(Self::CLASSIC_U),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        if self.alternate { "classic-u" } else { "classic" }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LetterNumberError {
+    OutOfRange,
+    Empty,
+    UnknownLetter,
+    NonDescendingOrder,
+}
+
+#[total]
+fn append_digit(output: &mut String, place: usize, digit: usize, alternate: bool)
+    requires { place < 4 × digit < 10 }
+    ensures { output.new ≡ output.old ++ encode_all (letters.digit_letter place digit alternate) }
+{
+    if digit == 0 {
+        return;
+    }
+    let character = if place == 2 && digit == 4 && alternate {
+        FOUR_HUNDRED_U
+    } else {
+        DIGITS[place][digit - 1]
+    };
+    output.push(character);
+}
+
+/// Encode 1 through 19,999 with the selected convention.
+#[total]
+pub fn to_letters(number: u32, convention: Convention) -> Result<String, LetterNumberError>
+    ensures { elim result [ Ok text ↦ Some text | Err _ ↦ None ] ≡ letters.encode number convention.alternate }
+{
+    if number == 0 || number > LETTERS_MAX {
+        return Err(LetterNumberError::OutOfRange);
+    }
+    let mut output = String::new();
+    if number >= 10000 {
+        output.push(TEN_THOUSAND);
+    }
+    append_digit(&mut output, 3, (number / 1000 % 10) as usize, convention.alternate);
+    append_digit(&mut output, 2, (number / 100 % 10) as usize, convention.alternate);
+    append_digit(&mut output, 1, (number / 10 % 10) as usize, convention.alternate);
+    append_digit(&mut output, 0, (number % 10) as usize, convention.alternate);
+    Ok(output)
+}
+
+#[total]
+fn order(value: u32) -> u32
+    ensures { result ≡ letters.order value }
+{
+    if value < 10 { 0 }
+    else if value < 100 { 1 }
+    else if value < 1000 { 2 }
+    else if value < 10000 { 3 }
+    else { 4 }
+}
+
+#[total]
+fn trim_space(character: char) -> bool
+    ensures { result ≡ letters.is_trim_space character }
+{
+    let code = character as u32;
+    crate::bicameral::is_space(character) && !(28 <= code && code <= 31)
+}
+
+#[total]
+fn trim_front(chars: &[char]) -> usize
+    ensures { result ≤ length chars.now }
+    ensures { drop result chars.now ≡ letters.trim_front chars.now }
+{
+    for index in 0..chars.len() {
+        if !trim_space(chars[index]) {
+            return index;
+        }
+    }
+    chars.len()
+}
+
+#[total]
+fn trim_back(chars: &[char]) -> usize
+    ensures { result ≤ length chars.now }
+    ensures { take result chars.now ≡ reverse (letters.trim_front (reverse chars.now)) }
+{
+    let length = chars.len();
+    for offset in 0..length {
+        let index = length - offset - 1;
+        if !trim_space(chars[index]) {
+            return index + 1;
+        }
+    }
+    0
+}
+
+#[total]
+fn read_chars(chars: &[char]) -> Result<u32, LetterNumberError>
+    ensures {
+        elim result [ Ok value ↦ Some value | Err _ ↦ None ] ≡ letters.decode_chars chars.now
+    }
+{
+    if chars.is_empty() {
+        return Err(LetterNumberError::Empty);
+    }
+    let mut previous = 5u32;
+    let mut total = 0u32;
+    for character in chars {
+        let value = numeral_of(*character as u32);
+        if value == 0 {
+            return Err(LetterNumberError::UnknownLetter);
+        }
+        let place = order(value);
+        if place >= previous {
+            return Err(LetterNumberError::NonDescendingOrder);
+        }
+        previous = place;
+        total += value;
+    }
+    Ok(total)
+}
+
+/// Decode the four Georgian scripts; reject unknown letters and repeated decimal orders.
+#[total]
+pub fn from_letters(text: &str) -> Result<u32, LetterNumberError>
+    ensures {
+        (characters : List ℕ) → Encodes characters text.now →
+        elim result [ Ok value ↦ Some value | Err _ ↦ None ] ≡ letters.decode characters
+    }
+{
+    let chars = crate::bicameral::characters(text);
+    let start = trim_front(&chars);
+    let remaining = &chars[start..];
+    let end = trim_back(remaining);
+    read_chars(&remaining[..end])
+}
+
+/// The round-trip proof obligation covers every value and both conventions.
+#[total]
+pub fn roundtrip(number: u32, convention: Convention) -> bool
+    requires { 1 ≤ number × number ≤ 19999 }
+    ensures { result ≡ true }
+{
+    match to_letters(number, convention) {
+        Ok(text) => match from_letters(text.as_str()) {
+            Ok(value) => value == number,
+            Err(_) => false,
+        },
+        Err(_) => false,
+    }
+}
+
+#[test]
+fn all_letter_numerals() {
+    for number in 1u32..20000 {
+        assert!(roundtrip(number, Convention::CLASSIC));
+        assert!(roundtrip(number, Convention::CLASSIC_U));
+    }
+    assert_eq!(to_letters(400, Convention::CLASSIC).unwrap().as_str(), "ჳ");
+    assert_eq!(to_letters(400, Convention::CLASSIC_U).unwrap().as_str(), "უ");
+    assert_eq!(from_letters("  ჩყმვ  ").unwrap(), 1846);
+    assert!(from_letters("აბ").is_err());
+    assert!(from_letters("ჰჯ").is_err());
+    assert!(from_letters(" ").is_err());
+    assert!(to_letters(0, Convention::CLASSIC).is_err());
+    assert!(to_letters(20000, Convention::CLASSIC).is_err());
+}

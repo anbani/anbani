@@ -17,7 +17,7 @@ fn lookup(code: u32, entries: &[(u32, u32)]) -> u32
 }
 
 #[total]
-fn numeral_of(code: u32) -> u32
+pub(crate) fn numeral_of(code: u32) -> u32
     ensures { result ≡ specs.numeral_of code }
 {
     lookup(code, &NUMERALS)

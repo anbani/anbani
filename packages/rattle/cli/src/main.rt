@@ -178,6 +178,29 @@ fn dispatch(operation: &str, text: &str, arguments: &[String]) -> u8 {
                 Err(error) => { eprintln!("invalid Morse token {}", error.token); 2 }
             }
         }
+        "numbers.letters" => {
+            let convention = if arguments.is_empty() {
+                anbani::letter_numbers::Convention::CLASSIC
+            } else if arguments.len() == 1 {
+                match anbani::letter_numbers::Convention::parse(arguments[0].as_str()) {
+                    Some(value) => value,
+                    None => { eprintln!("unknown letter-numeral convention"); return 2; }
+                }
+            } else {
+                eprintln!("unexpected argument");
+                return 2;
+            };
+            match text.trim().parse::<u32>() {
+                Ok(number) => match anbani::letter_numbers::to_letters(number, convention) {
+                    Ok(value) => { print_json_string(value.as_str()); 0 }
+                    Err(_) => { eprintln!("letter numeral out of range"); 2 }
+                },
+                Err(_) => match anbani::letter_numbers::from_letters(text) {
+                    Ok(value) => { println!("{}", value); 0 }
+                    Err(_) => { eprintln!("invalid letter numeral"); 2 }
+                }
+            }
+        }
         "nlp.georgianise" => {
             let mode = if arguments.is_empty() {
                 anbani::nlp::Mode::Balanced
@@ -222,6 +245,29 @@ fn dispatch(operation: &str, text: &str, arguments: &[String]) -> u8 {
 }
 
 #[unconfined]
+fn letter_sweep() -> u8 {
+    use anbani::letter_numbers::{Convention, to_letters, from_letters, roundtrip};
+    for convention in [Convention::CLASSIC, Convention::CLASSIC_U] {
+        for number in 1u32..20000 {
+            if !roundtrip(number, convention) {
+                eprintln!("letter numeral round-trip failed");
+                return 1;
+            }
+            let encoded = match to_letters(number, convention) {
+                Ok(text) => text,
+                Err(_) => return 1,
+            };
+            let decoded = match from_letters(encoded.as_str()) {
+                Ok(value) => value,
+                Err(_) => return 1,
+            };
+            println!("{}\t{}\t{}\t{}", convention.name(), number, encoded, decoded);
+        }
+    }
+    0
+}
+
+#[unconfined]
 fn main() -> u8 {
     let mut args = match std::env::try_args() {
         Ok(args) => args,
@@ -240,6 +286,7 @@ fn main() -> u8 {
     };
     match command.as_str() {
         "--version" => { println!("{}", anbani::VERSION); 0 }
+        "--letters-sweep" => letter_sweep(),
         "--help" => {
             println!("anbani-rattle call <operation> <text> [arguments...]");
             println!("anbani-rattle call-stdin <operation> [arguments...]");
@@ -247,7 +294,7 @@ fn main() -> u8 {
             0
         }
         "capabilities" => {
-            println!("{}", "[\"core.convert\",\"core.interpret\",\"core.classify\",\"nlp.expand\",\"nlp.contract\",\"nlp.expand_text\",\"nlp.contract_text\",\"nlp.georgianise\",\"nlp.latinise\",\"nlp.word_tokenize\",\"nlp.sentence_tokenize\",\"nlp.paragraph_tokenize\",\"nlp.cleanup\",\"toolkit.count\",\"toolkit.frequency\",\"toolkit.friedman\",\"toolkit.numeric_value\",\"morse.encode\",\"morse.decode\"]");
+            println!("{}", "[\"core.convert\",\"core.interpret\",\"core.classify\",\"nlp.expand\",\"nlp.contract\",\"nlp.expand_text\",\"nlp.contract_text\",\"nlp.georgianise\",\"nlp.latinise\",\"nlp.word_tokenize\",\"nlp.sentence_tokenize\",\"nlp.paragraph_tokenize\",\"nlp.cleanup\",\"toolkit.count\",\"toolkit.frequency\",\"toolkit.friedman\",\"toolkit.numeric_value\",\"morse.encode\",\"morse.decode\",\"numbers.letters\"]");
             0
         }
         "call" | "call-stdin" => {

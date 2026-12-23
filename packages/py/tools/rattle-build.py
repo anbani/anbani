@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -108,6 +109,25 @@ def negative_proof_control():
             raise ValueError("negative proof control failed without a recognizable proof diagnostic")
 
 
+def compare_letter_sweep(actual: bytes, expected: bytes, source_sha: str):
+    if len(actual.splitlines()) != 39998 or actual != expected:
+        raise ValueError("Rattle letter numeral sweep differs from the exhaustive Rust reference")
+    return {"pairs": 39998, "sha256": hashlib.sha256(actual).hexdigest(), "rust_source_sha": source_sha}
+
+
+def letter_sweep(cli, support):
+    if "numbers.letters" not in support.get("extended_operations", []):
+        return None
+    if sys.platform != "linux":
+        raise ValueError("the Rattle/Rust conformance sweep requires the approved Linux build environment")
+    reference = run_process(["cargo", "run", "--locked", "--quiet", "-p", "anbani-core",
+                             "--example", "letters_conformance"], cwd=ROOT / "packages/rs",
+                            timeout=1800, capture_output=True, check=True)
+    executable = run_process([str(cli), "--letters-sweep"], cwd=PACKAGE,
+                             timeout=900, capture_output=True, check=True)
+    return compare_letter_sweep(executable.stdout, reference.stdout, release.git(ROOT, "rev-parse", "HEAD"))
+
+
 def verify_module_lock(root=ROOT, package=PACKAGE):
     lock = package / "MODULE.bazel.lock"
     relative = lock.relative_to(root).as_posix()
@@ -182,15 +202,17 @@ def check(metrics_path=None, *, rehearsal=None, evidence=None):
     check_proof_policy()
     checked_build(compiler, metrics_path)
     cli = PACKAGE / "bazel-bin/cli/anbani_rattle"
+    support = json.loads((PACKAGE / "support.json").read_text(encoding="utf-8"))
     conformance(cli, PACKAGE / "support.json", ROOT / "common/spec", cwd=PACKAGE)
+    sweep = letter_sweep(cli, support)
     negative_proof_control()
     verify_module_lock()
     if rehearsal is None:
         with tempfile.TemporaryDirectory(prefix="anbani-rattle-ci-consumer-") as directory:
             external_consumer(PACKAGE, Path(directory) / "consumer")
     else:
-        rehearse_release(cli, rehearsal, evidence)
-    return cli
+        rehearse_release(cli, sweep, rehearsal, evidence)
+    return cli, sweep
 
 
 def deterministic_archive(destination, prefix, files):
@@ -225,10 +247,11 @@ def tracked_source_files():
 def build(context, out):
     if os.environ.get("RATTLE_UPSTREAM_CACHE"):
         raise ValueError("tagged Rattle release must build without a dependency action cache")
-    package_release(context, out, check())
+    cli, sweep = check()
+    package_release(context, out, cli, sweep)
 
 
-def package_release(context, out, cli):
+def package_release(context, out, cli, sweep):
     if out.exists() and any(out.iterdir()):
         raise ValueError("Rattle release output directory must be empty")
     out.mkdir(parents=True, exist_ok=True)
@@ -236,6 +259,8 @@ def package_release(context, out, cli):
     support = json.loads((PACKAGE / "support.json").read_text(encoding="utf-8"))
     golden = json.loads((ROOT / "common/spec/golden.json").read_text(encoding="utf-8"))
     operations = release.validate_rattle_support(support, golden, context.version)
+    extended = release.rattle_extended_coverage(
+        support, lambda name: json.loads((ROOT / "common/spec" / name).read_text(encoding="utf-8")))
     if release.git(ROOT, "status", "--porcelain", "--untracked-files=no", "--", "packages/rattle"):
         raise ValueError("Rattle source changed during the release build")
     names = release.rattle_asset_names(context.version)
@@ -277,18 +302,22 @@ def package_release(context, out, cli):
         }
         if "conversion_scope" in support:
             report["conversion_scope"] = support["conversion_scope"]
+        if extended:
+            report["extended_suites"] = extended
+        if sweep is not None:
+            report["letter_sweep"] = sweep
         (out / names["rattle-proof-report"]).write_bytes(release.json_bytes(report))
     release.inspect_payloads(context, out)
 
 
-def rehearse_release(cli, out, evidence):
+def rehearse_release(cli, sweep, out, evidence):
     # Exercise the exact payload and consumer logic without creating a Git tag or release.
     version = json.loads((ROOT / "common/versions.json").read_text(encoding="utf-8"))["families"]["rattle"]
     tag = f"rattle-v{version}"
     if release.parse_tag(tag) != ("rattle", version):
         raise ValueError("invalid Rattle rehearsal version")
     context = release.Context(ROOT, tag, "rattle", version, release.git(ROOT, "rev-parse", "HEAD"), [])
-    package_release(context, out, cli)
+    package_release(context, out, cli, sweep)
     release.create_manifest(context, out)
     consumer(context, out, evidence)
     release.validate_rattle_consumer(context, out, json.loads(evidence.read_text(encoding="utf-8")))
@@ -330,6 +359,8 @@ def consumer(context, artifacts, evidence):
         check_proof_policy(source)
         binary = binary_dir / prefix / "anbani-rattle"
         conformance(binary, source / "support.json", source / "spec", cwd=work)
+        support = json.loads((source / "support.json").read_text(encoding="utf-8"))
+        sweep = letter_sweep(binary, support)
         result = run_process([str(binary), "call", "unknown-operation", "ა"], cwd=work, timeout=60, capture_output=True, check=False)
         if result.returncode != 2:
             raise ValueError("downloaded Rattle CLI did not reject an unsupported operation")
@@ -341,6 +372,8 @@ def consumer(context, artifacts, evidence):
     report = {"schema": 1, "source_sha": context.source_sha, "version": context.version,
               "manifest_sha256": release.digest(artifacts / release.MANIFEST),
               "binary_conformance": True, "external_source": True, "negative_input": True}
+    if sweep is not None:
+        report["letter_sweep"] = sweep
     evidence.write_bytes(release.json_bytes(report))
 
 

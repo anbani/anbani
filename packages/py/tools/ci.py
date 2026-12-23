@@ -56,6 +56,10 @@ def select(paths: list[str] | None) -> dict[str, object]:
                 flags["bindings"] = flags["native"] = True
             elif path.startswith(("packages/rs/", "packages/js/native/", "packages/js/wasm/", "packages/py/anbani-rs/")):
                 rust()
+                if path.startswith(("packages/rs/crates/anbani-core/", "packages/rs/.cargo/")) or path in (
+                    "packages/rs/Cargo.toml", "packages/rs/Cargo.lock", "packages/rs/rust-toolchain.toml"
+                ):
+                    flags["rattle"] = True
             elif path.startswith("packages/rattle/"):
                 flags["rattle"] = True
             elif path.startswith(("common/data/", "common/spec/", "packages/py/tools/", "packages/js/tools/", ".github/")):

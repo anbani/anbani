@@ -18,6 +18,10 @@ from Rattle.anbani.crate.given {𝓁} use statistics-add_count-given, statistics
     statistics-friedman_ratio-given, nlp-contractions-lookup-given, nlp-contractions-match_in-given,
     nlp-contractions-replace_all-given, nlp-preprocessing-normalise-given,
     nlp-preprocessing-split_nonempty-given, nlp-preprocessing-nested-given, nlp-georgianisation-word_end-given
+from Rattle.anbani.crate.given {𝓁} use letter_numbers-trim_front-given, letter_numbers-trim_back-given,
+    letter_numbers-read_chars-given
+use Rattle.anbani.specs.LetterNumbers as letter_numbers
+from std.List use reverse
 use Rattle.anbani.specs.Contractions as contractions
 use Rattle.anbani.specs.Preprocessing as preprocessing
 use Rattle.anbani.specs.Statistics as statistics
@@ -27,7 +31,7 @@ use Rattle.anbani.specs.Bicameral as bicameral
 use Rattle.anbani.specs.Convert as conversion
 from Rattle.core.specs.Text.Characters use characters_of
 from Rattle.core.specs.Text.Utf8 use IsUtf8, Encodes, encode_all
-from Prim.Native.Nat use ◌≤◌, ◌<◌, ◌-◌, ◌+◌
+from Prim.Native.Nat use ◌≤◌, ◌<◌, ◌-◌, ◌+◌, ◌*◌
 from native.List use length, drop, take
 from Rattle.anbani.specs.AlphabetData use keys
 from Rattle.anbani.specs.Abbreviations use abbreviations
@@ -303,4 +307,25 @@ nlp-preprocessing-nested = record {
 abbrev pub nlp-georgianisation-word_end : nlp-georgianisation-word_end-given
 nlp-georgianisation-word_end = record {
     loop-index = λ now. (now.args.start ≤ now.end) × (now.args.start ≤ length now.args.cs.now → now.end ≤ length now.args.cs.now);
+}
+
+
+abbrev pub letter_numbers-trim_front : letter_numbers-trim_front-given
+letter_numbers-trim_front = record {
+    loop-index = λ now. letter_numbers.trim_front (drop now.index now.args.chars.now) ≡
+        letter_numbers.trim_front now.args.chars.now;
+}
+
+abbrev pub letter_numbers-trim_back : letter_numbers-trim_back-given
+letter_numbers-trim_back = record {
+    loop-offset = λ now. (now.length ≡ length now.args.chars.now) ×
+        (letter_numbers.trim_front (drop now.offset (reverse now.args.chars.now)) ≡
+            letter_numbers.trim_front (reverse now.args.chars.now));
+}
+
+abbrev pub letter_numbers-read_chars : letter_numbers-read_chars-given
+letter_numbers-read_chars = record {
+    loop-character = λ now. (now.previous ≤ 5) × (now.total ≤ (5 - now.previous) * 10000) ×
+        (letter_numbers.accumulate now.previous now.total now.character-iterator ≡
+            letter_numbers.decode_chars now.args.chars.now);
 }

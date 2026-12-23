@@ -1,0 +1,263 @@
+-- Proof seed for the P5 decimal-order showcase. The finite glyph table is
+-- checked once; the read-back theorem then uses decimal arithmetic.
+from RattleGenerated.Prelude use Bool, List, None, Some, [], cond, eqb, leb, ltb,
+    not, true, false, ℕ, ◌&&◌, ◌∷◌, ◌++◌, ◌≡◌, ◌+◌, ◌-◌, ◌*◌, ◌%◌, ◌/◌, ◌≤◌, ◌<◌
+from Prim.Native.Nat use zero, suc
+from native.List use get_or, length, drop, take, length-reverse, length-drop, take-append-drop, drop_left
+from native.Nat use zero-add, mod-lt
+from std.List use reverse, reverse-append, reverse-cons, reverse-reverse
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌
+from Rattle.core.specs.Text.Utf8 use AreScalars, IsScalar
+use Rattle.anbani.specs.LetterNumbers as letters
+from Rattle.anbani.specs.LetterNumbersData use digits, four_hundred_u, ten_thousand
+from Rattle.anbani.specs.Letters use numerals
+use Rattle.anbani.specs as specs
+
+cases-bool : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+cases-bool true = inl refl
+cases-bool false = inr refl
+
+
+abbrev table-bounded : List (ℕ × ℕ) → Bool
+table-bounded [] = true
+table-bounded (entry ∷ rest) = leb entry.1 10000 && table-bounded rest
+
+bounded-table : table-bounded numerals ≡ true
+bounded-table = refl
+
+lookup-bound : (code : ℕ) (rows : List (ℕ × ℕ)) → table-bounded rows ≡ true → letters.value_in code rows ≤ 10000
+lookup-bound code [] _ = omega
+lookup-bound code (entry ∷ rest) checked =
+    elim (cases-bool (eqb code entry.0)) [
+      | inl found ↦ grind only (found, checked)
+      | inr later ↦ grind only (later, lookup-bound code rest (grind only checked))
+    ]
+
+pub value-bound : (code : ℕ) → letters.value code ≤ 10000
+value-bound code = lookup-bound code numerals bounded-table
+
+lookup-same : (code : ℕ) (rows : List (ℕ × ℕ)) → specs.lookup code rows ≡ letters.value_in code rows
+lookup-same code [] = refl
+lookup-same code (entry ∷ rest) = ap (cond (eqb code entry.0) entry.1) (lookup-same code rest)
+
+pub numeral-model : (code : ℕ) → specs.numeral_of code ≡ letters.value code
+numeral-model code = lookup-same code numerals
+
+
+abbrev scale : ℕ → ℕ
+scale place = get_or [ 1, 10, 100, 1000 ] place 0
+
+abbrev glyph-check : ℕ → ℕ → ℕ → Bool
+glyph-check place digit c =
+    eqb (letters.value c) (digit * scale place) && eqb (letters.order (letters.value c)) place &&
+    not (eqb (letters.value c) 0) && not (letters.is_trim_space c) && leb c 55295
+
+abbrev row-check : ℕ → ℕ → List ℕ → Bool
+row-check _ _ [] = true
+row-check place digit (c ∷ rest) = glyph-check place digit c && row-check place (digit + 1) rest
+
+abbrev table-check : ℕ → List (List ℕ) → Bool
+table-check _ [] = true
+table-check place (row ∷ rest) = row-check place 1 row && table-check (place + 1) rest
+
+canonical-table : table-check 0 digits ≡ true
+canonical-table = refl
+
+canonical-alt : glyph-check 2 4 four_hundred_u ≡ true
+canonical-alt = refl
+
+canonical-ten-thousand : (letters.value ten_thousand ≡ 10000) ×
+    (letters.order (letters.value ten_thousand) ≡ 4) ×
+    (letters.is_trim_space ten_thousand ≡ false) × IsScalar ten_thousand
+canonical-ten-thousand = (refl, refl, refl, inl omega)
+
+select-row : (start index : ℕ) (table : List (List ℕ)) →
+    table-check start table ≡ true → index < length table →
+    row-check (start + index) 1 (get_or table index []) ≡ true
+select-row start index [] checked bound = absurd (omega only bound)
+select-row start zero (row ∷ rest) checked bound = grind only checked
+select-row start (suc index) (row ∷ rest) checked bound =
+    let next = select-row (start + 1) index rest (grind only checked) (omega only bound) in
+    let same : start + 1 + index ≡ start + suc index = omega in
+    subst (λ p. row-check p 1 (get_or rest index []) ≡ true) same next
+
+select-glyph : (place start index : ℕ) (row : List ℕ) → row-check place start row ≡ true → index < length row →
+    glyph-check place (start + index) (get_or row index 0) ≡ true
+select-glyph place start index [] checked bound = absurd (omega only bound)
+select-glyph place start zero (c ∷ rest) checked bound = grind only checked
+select-glyph place start (suc index) (c ∷ rest) checked bound =
+    let next = select-glyph place (start + 1) index rest (grind only checked) (omega only bound) in
+    let same : start + 1 + index ≡ start + suc index = omega in
+    subst (λ d. glyph-check place d (get_or rest index 0) ≡ true) same next
+
+ordinary-glyph : (place digit : ℕ) → place < 4 → 0 < digit → digit < 10 →
+    glyph-check place digit (get_or (get_or digits place []) (digit - 1) 0) ≡ true
+ordinary-glyph place digit place_bound positive digit_bound =
+    let row = get_or digits place [] in
+    let selected = select-row 0 place digits canonical-table place_bound in
+    let checked = subst (λ p. row-check p 1 row ≡ true) (zero-add place) selected in
+    let row_length : length row ≡ 9 = grind only place_bound in
+    let found = select-glyph place 1 (digit - 1) row checked (omega only (row_length, digit_bound)) in
+    let same : 1 + (digit - 1) ≡ digit = omega only positive in
+    subst (λ d. glyph-check place d (get_or row (digit - 1) 0) ≡ true) same found
+
+abbrev chosen : ℕ → ℕ → Bool → ℕ
+chosen place digit alternate =
+    cond (eqb place 2 && eqb digit 4 && alternate) four_hundred_u (get_or (get_or digits place []) (digit - 1) 0)
+
+chosen-check : (place digit : ℕ) (alternate : Bool) → place < 4 → 0 < digit → digit < 10 →
+    glyph-check place digit (chosen place digit alternate) ≡ true
+chosen-check place digit alternate place_bound positive digit_bound =
+    elim (cases-bool (eqb place 2 && eqb digit 4 && alternate)) [
+      | inl special ↦ grind only (special, canonical-alt)
+      | inr usual ↦ grind only (usual, ordinary-glyph place digit place_bound positive digit_bound)
+    ]
+
+pub digit-info : (place digit : ℕ) (alternate : Bool) → place < 4 → 0 < digit → digit < 10 →
+    (c : ℕ) × (letters.digit_letter place digit alternate ≡ [ c ]) ×
+    (letters.value c ≡ digit * scale place) × (letters.order (letters.value c) ≡ place) ×
+    (0 < letters.value c) × (letters.is_trim_space c ≡ false) × IsScalar c
+digit-info place digit alternate place_bound positive digit_bound =
+    let c = chosen place digit alternate in
+    let checked = chosen-check place digit alternate place_bound positive digit_bound in
+    (c, grind only positive, grind only checked, grind only checked, grind only checked, grind only checked, inl (grind only checked))
+
+read-digit : (place digit : ℕ) (alternate : Bool) (previous : ℕ) (tail : List ℕ) (remaining : ℕ) →
+    place < 4 → digit < 10 → place < previous →
+    letters.read_from previous tail ≡ Some remaining → letters.read_from place tail ≡ Some remaining →
+    letters.read_from previous (letters.digit_letter place digit alternate ++ tail) ≡ Some (digit * scale place + remaining)
+read-digit place zero alternate previous tail remaining place_bound digit_bound descending prior later = grind only prior
+read-digit place (suc d) alternate previous tail remaining place_bound digit_bound descending prior later =
+    let (c, chosen, value, order, positive, _, _) = digit-info place (suc d) alternate place_bound omega digit_bound in
+    grind only (chosen, value, order, positive, descending, later)
+
+abbrev ones : ℕ → Bool → List ℕ
+ones n alt = letters.digit_letter 0 (n % 10) alt
+abbrev tens : ℕ → Bool → List ℕ
+tens n alt = letters.digit_letter 1 (n / 10 % 10) alt ++ ones n alt
+abbrev hundreds : ℕ → Bool → List ℕ
+hundreds n alt = letters.digit_letter 2 (n / 100 % 10) alt ++ tens n alt
+abbrev thousands : ℕ → Bool → List ℕ
+thousands n alt = letters.digit_letter 3 (n / 1000 % 10) alt ++ hundreds n alt
+
+read-ones : (n : ℕ) (alt : Bool) (prev : ℕ) → 0 < prev → letters.read_from prev (ones n alt) ≡ Some (n % 10)
+read-ones n alt prev descending =
+    let same : n % 10 * scale 0 + 0 ≡ n % 10 = omega in
+    read-digit 0 (n % 10) alt prev [] 0 omega (mod-lt n omega) descending refl refl ∙
+    ap Some same
+
+read-tens : (n : ℕ) (alt : Bool) (prev : ℕ) → 1 < prev → letters.read_from prev (tens n alt) ≡ Some (n % 100)
+read-tens n alt prev descending =
+    let same : n / 10 % 10 * scale 1 + n % 10 ≡ n % 100 = omega in
+    read-digit 1 (n / 10 % 10) alt prev (ones n alt) (n % 10) omega (mod-lt (n / 10) omega) descending
+        (read-ones n alt prev (omega only descending)) (read-ones n alt 1 omega) ∙ ap Some same
+
+read-hundreds : (n : ℕ) (alt : Bool) (prev : ℕ) → 2 < prev → letters.read_from prev (hundreds n alt) ≡ Some (n % 1000)
+read-hundreds n alt prev descending =
+    let same : n / 100 % 10 * scale 2 + n % 100 ≡ n % 1000 = omega in
+    read-digit 2 (n / 100 % 10) alt prev (tens n alt) (n % 100) omega (mod-lt (n / 100) omega) descending
+        (read-tens n alt prev (omega only descending)) (read-tens n alt 2 omega) ∙ ap Some same
+
+read-thousands : (n : ℕ) (alt : Bool) (prev : ℕ) → 3 < prev → letters.read_from prev (thousands n alt) ≡ Some (n % 10000)
+read-thousands n alt prev descending =
+    let same : n / 1000 % 10 * scale 3 + n % 1000 ≡ n % 10000 = omega in
+    read-digit 3 (n / 1000 % 10) alt prev (hundreds n alt) (n % 1000) omega (mod-lt (n / 1000) omega) descending
+        (read-hundreds n alt prev (omega only descending)) (read-hundreds n alt 3 omega) ∙ ap Some same
+
+abbrev GoodText : List ℕ → Type 0
+GoodText [] = Unit {0}
+GoodText (c ∷ rest) = IsScalar c × (letters.is_trim_space c ≡ false) × GoodText rest
+
+good-append : (a b : List ℕ) → GoodText a → GoodText b → GoodText (a ++ b)
+good-append [] b _ valid = valid
+good-append (c ∷ rest) b valid other = (valid.0, valid.1, good-append rest b valid.2 other)
+
+good-reverse : (cs : List ℕ) → GoodText cs → GoodText (reverse cs)
+good-reverse [] _ = tt
+good-reverse (c ∷ rest) valid =
+    subst GoodText (sym (reverse-cons c rest)) (good-append (reverse rest) [ c ] (good-reverse rest valid.2) (valid.0, valid.1, tt))
+
+trim-front-keep : (cs : List ℕ) → GoodText cs → letters.trim_front cs ≡ cs
+trim-front-keep [] _ = refl
+trim-front-keep (c ∷ rest) valid = grind only valid.1
+
+trim-keep : (cs : List ℕ) → GoodText cs → letters.trim cs ≡ cs
+trim-keep cs valid =
+    ap (λ text. reverse (letters.trim_front (reverse text))) (trim-front-keep cs valid) ∙
+    ap reverse (trim-front-keep (reverse cs) (good-reverse cs valid)) ∙ reverse-reverse cs
+
+scalars-of : (cs : List ℕ) → GoodText cs → AreScalars cs
+scalars-of [] _ = tt
+scalars-of (c ∷ rest) valid = (valid.0, scalars-of rest valid.2)
+
+good-digit : (place digit : ℕ) (alt : Bool) → place < 4 → digit < 10 → GoodText (letters.digit_letter place digit alt)
+good-digit place zero alt _ _ = tt
+good-digit place (suc d) alt place_bound digit_bound =
+    let (c, emitted, _, _, _, nonspace, scalar) = digit-info place (suc d) alt place_bound omega digit_bound in
+    subst GoodText (sym emitted) (scalar, nonspace, tt)
+
+good-ones : (n : ℕ) (alt : Bool) → GoodText (ones n alt)
+good-ones n alt = good-digit 0 (n % 10) alt omega (mod-lt n omega)
+
+good-tens : (n : ℕ) (alt : Bool) → GoodText (tens n alt)
+good-tens n alt = good-append (letters.digit_letter 1 (n / 10 % 10) alt) (ones n alt)
+    (good-digit 1 (n / 10 % 10) alt omega (mod-lt (n / 10) omega)) (good-ones n alt)
+
+good-hundreds : (n : ℕ) (alt : Bool) → GoodText (hundreds n alt)
+good-hundreds n alt = good-append (letters.digit_letter 2 (n / 100 % 10) alt) (tens n alt)
+    (good-digit 2 (n / 100 % 10) alt omega (mod-lt (n / 100) omega)) (good-tens n alt)
+
+good-thousands : (n : ℕ) (alt : Bool) → GoodText (thousands n alt)
+good-thousands n alt = good-append (letters.digit_letter 3 (n / 1000 % 10) alt) (hundreds n alt)
+    (good-digit 3 (n / 1000 % 10) alt omega (mod-lt (n / 1000) omega)) (good-hundreds n alt)
+
+good-encoded : (n : ℕ) (alt : Bool) → GoodText (letters.encode_chars n alt)
+good-encoded n alt =
+    let front : GoodText (cond (leb 10000 n) [ ten_thousand ] []) =
+        elim (cases-bool (leb 10000 n)) [
+          | inl high ↦ grind only (high, canonical-ten-thousand.2, canonical-ten-thousand.3)
+          | inr low ↦ grind only low
+        ] in
+    good-append (cond (leb 10000 n) [ ten_thousand ] []) (thousands n alt) front (good-thousands n alt)
+
+read-encoded : (n : ℕ) (alt : Bool) → n ≤ 19999 → letters.read_from 5 (letters.encode_chars n alt) ≡ Some n
+read-encoded n alt max =
+    elim (cases-bool (leb 10000 n)) [
+      | inl high ↦
+        let lower = read-thousands n alt 4 omega in
+        let total : 10000 + n % 10000 ≡ n = grind only (high, max) in
+        grind only (high, canonical-ten-thousand.0, canonical-ten-thousand.1, lower, total)
+      | inr low ↦
+        let lower = read-thousands n alt 5 omega in
+        let total : n % 10000 ≡ n = grind only low in
+        grind only (low, lower, total)
+    ]
+
+nonempty-read : (cs : List ℕ) (n : ℕ) → 0 < n → letters.read_from 5 cs ≡ Some n → letters.decode_chars cs ≡ Some n
+nonempty-read [] n positive read = absurd (grind only (positive, read))
+nonempty-read (c ∷ rest) n positive read = read
+
+pub round-trip : (n : ℕ) (alt : Bool) → 1 ≤ n → n ≤ 19999 → letters.decode (letters.encode_chars n alt) ≡ Some n
+round-trip n alt positive max =
+    let cs = letters.encode_chars n alt in
+    ap letters.decode_chars (trim-keep cs (good-encoded n alt)) ∙
+        nonempty-read cs n (omega only positive) (read-encoded n alt max)
+
+pub encoded-scalars : (n : ℕ) (alt : Bool) → AreScalars (letters.encode_chars n alt)
+encoded-scalars n alt = scalars-of (letters.encode_chars n alt) (good-encoded n alt)
+
+
+pub reverse-drop : (xs : List ℕ) (n : ℕ) → n ≤ length xs →
+    reverse (drop n (reverse xs)) ≡ take (length xs - n) xs
+reverse-drop xs n bound =
+    let k = length xs - n in
+    let left = take k xs in
+    let right = drop k xs in
+    let right_len : length (reverse right) ≡ n =
+        length-reverse right ∙ length-drop k xs ∙ (omega only bound) in
+    let split = ap reverse (sym (take-append-drop k xs)) ∙ reverse-append left right in
+    let removed = ap (λ cs. drop n cs) split ∙
+        ap (λ i. drop i (reverse right ++ reverse left)) (sym right_len) ∙
+        drop_left (reverse right) (reverse left) in
+    ap reverse removed ∙ reverse-reverse left
