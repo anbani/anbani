@@ -2,6 +2,11 @@
 
 Per-package history before 4.0 is in each package's README.
 
+## 1.10.1 (anbani-textart)
+
+- Anbani Chrdili: the Asomtavruli letter Ⴛ has its right arm and leg. Only that letter changed. The Rust core and
+  Rattle's generated fonts carry the fix; they reach users with their next releases.
+
 ## 1.10.0 (anbani-textart)
 
 - Five new fonts: Anbani Chukurtma, Frond, Conveyor and Skybridge (block) and Anbani Afterglow (line). Claude Opus 5.6
