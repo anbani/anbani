@@ -2,6 +2,12 @@
 
 Per-package history before 4.0 is in each package's README.
 
+## 1.11.0 (anbani-textart)
+
+- Seven new block fonts bring the collection to 33 styles. GPT-6.3 Astra drew Anbani Kilim, Niello, Murmuration,
+  Orca, Palace, Slipstream and Via with art direction and selection by Giorgi Gachechiladze.
+- Each font covers all 33 Georgian letters in Mkhedruli and Asomtavruli, Latin A–Z, digits and punctuation.
+
 ## 1.10.1 (anbani-textart)
 
 - Anbani Chrdili: the Asomtavruli letter Ⴛ has its right arm and leg. Only that letter changed. The Rust core and

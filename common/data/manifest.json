@@ -353,6 +353,69 @@
       "notice": "Drawn by Claude Opus 5.6 (Anthropic) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
     },
     {
+      "path": "data/textart/BlockFont/BlockKilim.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by GPT-6.3 Astra (OpenAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
+      "path": "data/textart/BlockFont/BlockNiello.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by GPT-6.3 Astra (OpenAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
+      "path": "data/textart/BlockFont/BlockMurmuration.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by GPT-6.3 Astra (OpenAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
+      "path": "data/textart/BlockFont/BlockOrca.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by GPT-6.3 Astra (OpenAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
+      "path": "data/textart/BlockFont/BlockPalace.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by GPT-6.3 Astra (OpenAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
+      "path": "data/textart/BlockFont/BlockSlipstream.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by GPT-6.3 Astra (OpenAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
+      "path": "data/textart/BlockFont/BlockVia.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by GPT-6.3 Astra (OpenAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
       "path": "data/textart/LineFont/LinesDouble.yml",
       "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
       "origin": {

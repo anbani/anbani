@@ -26,6 +26,13 @@ const groups = {
     ['BlockFrond', 'Anbani Frond'],
     ['BlockConveyor', 'Anbani Conveyor'],
     ['BlockSkybridge', 'Anbani Skybridge'],
+    ['BlockKilim', 'Anbani Kilim'],
+    ['BlockNiello', 'Anbani Niello'],
+    ['BlockMurmuration', 'Anbani Murmuration'],
+    ['BlockOrca', 'Anbani Orca'],
+    ['BlockPalace', 'Anbani Palace'],
+    ['BlockSlipstream', 'Anbani Slipstream'],
+    ['BlockVia', 'Anbani Via'],
   ],
   LineFont: [
     ['LinesDouble', 'Anbani Lines Double'],

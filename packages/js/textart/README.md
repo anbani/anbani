@@ -78,7 +78,9 @@ textArt.keys
 //   'Anbani Burin',        'Anbani Cloison',      'Anbani Footlights',
 //   'Anbani Backslash',    'Anbani Sundial',      'Anbani Chrdili',
 //   'Anbani Chukurtma',    'Anbani Frond',        'Anbani Conveyor',
-//   'Anbani Skybridge',
+//   'Anbani Skybridge',    'Anbani Kilim',        'Anbani Niello',
+//   'Anbani Murmuration',  'Anbani Orca',         'Anbani Palace',
+//   'Anbani Slipstream',   'Anbani Via',
 //   'Anbani Lines Double',  'Anbani Lines Thin',   'Anbani Lines Light',
 //   'Anbani Afterglow',
 //   'Anbani Sample Style'
@@ -140,7 +142,7 @@ textArt.fonts['Anbani Block Regular'].contact
 
 ### Fonts designed with AI models
 
-Nine fonts added in 1.9.0 and five in 1.10.0 were drawn by AI models and art-directed, curated and picked by Giorgi Gachechiladze. Each font's `author.name` credits both:
+Nine fonts added in 1.9.0, five in 1.10.0 and seven in 1.11.0 were drawn by AI models and art-directed, curated and picked by Giorgi Gachechiladze. Each font's `author.name` credits both:
 
 | Font | Model | Style |
 |---|---|---|
@@ -158,6 +160,13 @@ Nine fonts added in 1.9.0 and five in 1.10.0 were drawn by AI models and art-dir
 | Anbani Conveyor | Claude Opus 5.6 (Anthropic) | conveyor belts with chevrons that run the way the pen does |
 | Anbani Skybridge | Claude Opus 5.6 (Anthropic) | panel towers joined by bridges, with rooftops |
 | Anbani Afterglow | Claude Opus 5.6 (Anthropic) | oscilloscope sweeps that decay like phosphor |
+| Anbani Kilim | GPT-6.3 Astra (OpenAI) | woven diamond motifs and serrated edges |
+| Anbani Niello | GPT-6.3 Astra (OpenAI) | silver chain links made of figure eights and infinity signs |
+| Anbani Murmuration | GPT-6.3 Astra (OpenAI) | flocks of ASCII letters and punctuation |
+| Anbani Orca | GPT-6.3 Astra (OpenAI) | broad curves with almond-shaped cutouts |
+| Anbani Palace | GPT-6.3 Astra (OpenAI) | fluted columns and stepped arches |
+| Anbani Slipstream | GPT-6.3 Astra (OpenAI) | slanted strokes with tapered speed lines |
+| Anbani Via | GPT-6.3 Astra (OpenAI) | circuit traces with round contacts and square pads |
 
 Burin, Cloison and Footlights take their letterforms from Anbani Pixel (OFL-1.1) by Giorgi Gachechiladze.
 
