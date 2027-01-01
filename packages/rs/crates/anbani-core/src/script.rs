@@ -18,7 +18,7 @@ pub const BICAMERAL: [(&str, &str, &str); 4] = [
 ];
 
 /// Georgian and legacy names accepted for `from` / `to` (anbani.js `checkForAliases` + anbani.py `SCRIPT_ALIASES`).
-pub const ALIASES: [(&str, &str); 24] = [
+pub const ALIASES: [(&str, &str); 25] = [
     ("მხედრული", "mkhedruli"),
     ("ასომთავრული", "asomtavruli"),
     ("ნუსხური", "nuskhuri"),
@@ -26,7 +26,8 @@ pub const ALIASES: [(&str, &str); 24] = [
     ("ხუცური", "khutsuri"),
     ("შანიძისეული", "shanidziseuli"),
     ("ტფილელისეული", "tfileliseuli"),
-    ("სასათაურე", "sasataure"),
+    ("დეკორატიული", "sasataure"),
+    ("სასათაურე", "sasataure"), // the earlier name
     ("ჰომოგლიფი", "homoglyph"),
     ("ბრაილი", "braille"),
     ("ფონეტიკური", "phonetic"),

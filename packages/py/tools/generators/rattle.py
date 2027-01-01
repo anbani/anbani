@@ -35,7 +35,8 @@ NGRAM_SOURCES = (Path("common/data/nlp/ambigram_nc5_len7.csv"), Path("common/dat
 ALIASES = (
     ("მხედრული", "mkhedruli"), ("ასომთავრული", "asomtavruli"), ("ნუსხური", "nuskhuri"),
     ("მთავრული", "mtavruli"), ("ხუცური", "khutsuri"), ("შანიძისეული", "shanidziseuli"),
-    ("ტფილელისეული", "tfileliseuli"), ("სასათაურე", "sasataure"), ("ჰომოგლიფი", "homoglyph"),
+    ("ტფილელისეული", "tfileliseuli"), ("დეკორატიული", "sasataure"), ("სასათაურე", "sasataure"),
+    ("ჰომოგლიფი", "homoglyph"),
     ("ბრაილი", "braille"), ("ფონეტიკური", "phonetic"), ("ლათინური", "qwerty"),
     ("კირილიცა", "cyrillic"), ("ბერძნული", "greek"), ("სომხური", "armenian"),
     ("ნაციონალური", "national"), ("გამარტივებული", "national_simplified"), ("ქვერთი", "qwerty"),

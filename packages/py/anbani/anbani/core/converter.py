@@ -20,6 +20,8 @@ BICAMERAL_RULES = {
 }
 
 SCRIPT_ALIASES = {
+    "დეკორატიული": "sasataure",
+    "სასათაურე": "sasataure",
     "anbanismtavruli": "sasataure",
     "latin": "qwerty",
 }

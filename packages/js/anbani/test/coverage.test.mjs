@@ -4,6 +4,8 @@ import { core, utils, toolkit, lorem, data, ab } from "../src/anbani.mjs";
 describe("core.convert", function () {
   it("resolves Georgian script aliases", function () {
     assert.strictEqual(core.convert("ანბანი", "მხედრული", "მთავრული"), "ᲐᲜᲑᲐᲜᲘ");
+    for (const name of ["დეკორატიული", "სასათაურე"])
+        assert.strictEqual(core.convert("ანბანი", "მხედრული", name), "ႠᲜᲑᲐᲜᲘ");
   });
 
   it("throws on an unsupported source script", function () {

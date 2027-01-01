@@ -40,6 +40,14 @@ fn convert_reads_a_scheme_back() {
 }
 
 #[test]
+fn decorative_script_has_its_new_and_its_earlier_name() {
+    for name in ["დეკორატიული", "სასათაურე", "sasataure"] {
+        let (out, _, _) = anbani(&["convert", "ანბანი", "-f", "mkhedruli", "-t", name], None);
+        assert_eq!(out.trim_end(), "ႠᲜᲑᲐᲜᲘ", "{name}");
+    }
+}
+
+#[test]
 fn sentence_caps_can_be_turned_off() {
     let (out, _, _) = anbani(&["convert", "ა. ბ", "-f", "mkhedruli", "-t", "tfileliseuli", "--no-sentence-caps"], None);
     assert_eq!(out, "ა. ბ\n");

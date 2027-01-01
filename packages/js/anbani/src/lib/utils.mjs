@@ -9,7 +9,8 @@ export const checkForAliases = (dir) => {
         ხუცური: "khutsuri",
         შანიძისეული: "shanidziseuli",
         ტფილელისეული: "tfileliseuli",
-        სასათაურე: "sasataure",
+        დეკორატიული: "sasataure",
+        სასათაურე: "sasataure", // the earlier name
         ჰომოგლიფი: "homoglyph",
         ბრაილი: "braille",
         ფონეტიკური: "phonetic",

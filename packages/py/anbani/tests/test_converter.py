@@ -43,6 +43,10 @@ def test_classify_text_is_not_anchored():
     assert classify_text("   რა ხდება") == "mkhedruli"
     assert classify_text("'rostevan'") == "latin"
 
+def test_decorative_script_names():
+    for name in ("დეკორატიული", "სასათაურე"):
+        assert anbani.convert("ანბანი", "mkhedruli", name) == "ႠᲜᲑᲐᲜᲘ"
+
 def test_anbanismtavruli_back_compat_alias():
     assert anbani.convert("ანბანი", "mkhedruli", "anbanismtavruli") == \
         anbani.convert("ანბანი", "mkhedruli", "sasataure")
