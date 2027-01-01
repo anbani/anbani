@@ -118,7 +118,7 @@ Bicameral targets capitalise the first letter of each sentence: at the start of 
 anbani.core.convert("იყო არაბეთს როსტევან,\nმეფე ღმრთისაგან სვიანი", "mkhedruli", "shanidziseuli", { verse: true })
 // 'Ⴈყო არაბეთს როსტევან,\nႫეფე ღმრთისაგან სვიანი'
 ```
-You can also append the letter with `'` symbol in order to capitalize the word during conversion. This trick also works at [anbani.ge](http://anbani.ge) as well. Here's an example
+You can also append the letter with `'` symbol in order to capitalize the word during conversion. For finished text that has real apostrophes, pass `{ marks: false }`. This trick also works at [anbani.ge](http://anbani.ge) as well. Here's an example
 ```javascript
 anbani.core.convert("ა'ნბანი", "მხედრული", "შანიძისეული")
 // 'Ⴀნბანი'
@@ -128,7 +128,10 @@ anbani.core.convert("ი'ყო ა'რაბეთს რ'ოსტევან
 ```
 
 ### Capitals for names
-With a name pack the two-case scripts also capitalise names: people, places, organisations, nationalities, acronyms. The pack is a separate file, [`names.anbn`](https://github.com/anbani/anbani/releases/tag/names-ka-c9b963ccbd57) (8 MB, 3.4 MB compressed: 1.5 million name forms and 92,000 names of several words), so the library stays small for everyone else.
+With a name pack the two-case scripts also capitalise names: people, places, organisations, nationalities, acronyms. The pack is a separate file, so the library stays small for everyone else. Both files are in the release [`names-ka-0e65d29f0796`](https://github.com/anbani/anbani/releases/tag/names-ka-0e65d29f0796):
+- `names.anbn` (8 MB, 3.4 MB compressed): 1.5 million name forms and 92,000 names of several words
+- `names-small.anbn` (1.7 MB, 0.6 MB compressed), for browsers: nearly as good in books, but finds fewer rare names
+
 ```javascript
 import { readFileSync } from "node:fs";
 const names = anbani.capitals.open(readFileSync("names.anbn")); // in a browser: an ArrayBuffer you fetched
@@ -136,7 +139,7 @@ const names = anbani.capitals.open(readFileSync("names.anbn")); // in a browser:
 anbani.core.convert("ლაშა ყანდაშვილი აშშ-ში ცხოვრობს.", "mkhedruli", "tfileliseuli", { names })
 // 'Ლაშა Ყანდაშვილი ᲐᲨᲨ-ში ცხოვრობს.'
 ```
-Every line starts with a capital, as in verse; pass `verse: false` for prose with hard line breaks. The rules are deterministic and run offline. They make mistakes: on passages from Georgian books, 97 of 100 name capitals were right and 87 of 100 names were found.
+Every line starts with a capital, as in verse; pass `verse: false` for prose with hard line breaks. The rules are deterministic and run offline. They prefer a missing capital to a wrong one: on passages from Georgian books 99 of 100 name capitals were right, and about 85 of 100 names were found.
 
 Here are all of the conversions supported. Note that you may convert `to` any of these types but not all of them are supported to be converted `from`. In other words, you can only convert from Mkhedruli, Asomtavruli, Nuskhuri, Mtavruli, and Qwerty, since there is no 1-to-1 relation amongst others.
 

@@ -32,6 +32,13 @@ describe("capitals", function () {
         assert.strictEqual(go({ verse: false }), "Ერთი Ანბანი\nორი");
     });
 
+    it("keeps apostrophes as text when marks are off", function () {
+        const go = (options) => core.convert("რ'ომელი", "mkhedruli", "tfileliseuli", options);
+        assert.strictEqual(go(), "Რომელი");
+        assert.strictEqual(go({ marks: false }), "Რ'ომელი");
+        assert.strictEqual(go({ marks: false, names }), "Რ'ომელი");
+    });
+
     it("leaves convert alone without a pack and refuses a damaged one", function () {
         assert.strictEqual(core.convert("ლაშა ყანდაშვილი", "mkhedruli", "tfileliseuli"), "Ლაშა ყანდაშვილი");
         assert.throws(() => anbani.capitals.open(new Uint8Array(20)), /not an Anbani name pack/);

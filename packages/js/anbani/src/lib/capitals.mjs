@@ -20,12 +20,14 @@ const AFTER_VOWEL = list("მ ს თი დ ში ზე სთან სთ�
 const TRUNCATED = list("ის ით ისთვის ისკენ ისგან იდან ისაც იდანაც ისა ითა ები ებმა ებს ების ებით ებად ებო ებში ებზე ებთან ებისთვის ებიდან ებამდე ებიც ებმაც ებსაც");
 const ABBREVIATIONS = set("ა.შ ე.წ ე.ი ძვ ახ მაგ იხ სხვ დაახ ბ-ნი ქ-ნი გვ საუკ");
 const TITLES = set("პრეზიდენტი პრემიერ-მინისტრი მინისტრი მეფე დედოფალი პატრიარქი კათოლიკოს-პატრიარქი გენერალი პროფესორი იმპერატორი პრინცი პრინცესა ჰერცოგი თავადი ეპისკოპოსი მიტროპოლიტი ექიმი დოქტორი სენატორი კანცლერი ხელმწიფე ცარი სულთანი შაჰი პაპი კარდინალი მერი გუბერნატორი პოლკოვნიკი კაპიტანი ლეიტენანტი მარშალი ადმირალი ბატონი ქალბატონი კნიაზი კნეინა კნიაჟნა ბიძია ძია მღვდელი ბატონიშვილი აზნაური გრაფი ბარონი წმინდა წმიდა ნეტარი არქიეპისკოპოსი დიაკონი აბატი");
-const ORGANISATIONS = set("სამინისტრო დეპარტამენტი სამსახური საბჭო პარტია მთავრობა კრება საზოგადოება დირექტორატი სააგენტო კომიტეტი კომისია ინსტიტუტი უნივერსიტეტი აკადემია ფედერაცია პარლამენტი საკრებულო ინსპექცია ასოციაცია სასამართლო პროკურატურა");
+const ORGANISATIONS = set("სამინისტრო დეპარტამენტი საბჭო პარტია დირექტორატი სააგენტო კომიტეტი ინსტიტუტი უნივერსიტეტი აკადემია ფედერაცია პარლამენტი საკრებულო ინსპექცია ასოციაცია სასამართლო პროკურატურა");
 const MODIFIER_ENDS = list("ის თა ო ური ურ ურმა ული ულ ულმა ელი ელ ელმა");
 const WORKS = set("ფილმი სერიალი ტელესერიალი ოპერა ბალეტი რომანი წიგნი ლექსი პოემა მოთხრობა ნოველა პიესა სიმღერა ალბომი სპექტაკლი ჟურნალი გაზეთი ნაწარმოები მიუზიკლი შოუ გადაცემა");
 const FUNCTION_WORDS = set("და ან თუ რომ ხოლო მაგრამ ანუ შესახებ მიერ გარეშე შემდეგ მიმართ ნაცვლად გამო შორის წინ");
 const CUES = set("ქალაქი სოფელი მდინარე ბატონი ქალბატონი დაბა ტბა მთა ქ");
 const PLACE_CUES = new Set([...CUES, ...list("კუნძული ქუჩა გამზირი რაიონი მუნიციპალიტეტი")]);
+const KIN = set("და დედა მამა პაპა ქმარი შვილი ცოლი ძმა");
+const HEAD_CUES = set("ბატონი დაბა მდინარე ქალბატონი");
 const SUFFIXES = set("ში ს ის მა მ ზე თან დან იდან ით თ ად სთვის ისთვის თვის სათვის ისათვის ვით ივით კენ მდე ამდე ზედ შიც საც იც ც ელი ელმა ელს ელის ური ულ");
 const STREETS = set("ქუჩა გამზირი მოედანი შესახვევი ხეივანი სანაპირო ჩიხი აღმართი ბულვარი");
 const COMPASS = set("დასავლეთ აღმოსავლეთ ჩრდილოეთ სამხრეთ ჩრდილო");
@@ -135,9 +137,9 @@ class Names {
             if (dash >= 0 && this.acronyms.has(head)) { w.out = this.acronyms.get(head) + "-" + tail; w.cap = true; }
             else if (this.acronyms.has(w.f)) { w.out = this.acronyms.get(w.f); w.cap = true; }
             else if (this.rule(ws, i)) { w.out = SUFFIXES.has(tail) ? first(head) + w.f.slice(head.length) : parts(w.f); w.cap = true; }
-            else if (dash >= 0 && w.f.split("-").some((p) => p.length > 2 && this.isName(p) && !this.lists.common.has(p))) {
-                w.out = w.f.split("-").map((p) => (p.length > 2 && this.isName(p) ? first(p) : p)).join("-");
-                w.cap = w.out !== w.f;
+            else if (dash >= 0 && this.allNames(w.f.split("-"))) {
+                w.out = w.f.split("-").map((p) => (SUFFIXES.has(p) ? p : first(p))).join("-");
+                w.cap = true;
             } else if (w.starts) w.out = first(w.f);
             i++;
         }
@@ -187,39 +189,43 @@ class Names {
         return undefined;
     }
     isName(w) { return NAME_KINDS.includes(this.kind(w)); }
+    /** შრი-ლანკა, იერემია-ს: every part is a name, or a case ending after the first. */
+    allNames([head, ...rest]) {
+        const name = (p) => p.length > 2 && !this.lists.common.has(p) && (this.isName(p) || this.isName(p + "ი"));
+        return name(head) && rest.every((p) => SUFFIXES.has(p) || name(p));
+    }
     isSurname(w) { return lemmas(w).some((l) => this.lists.surname.has(l)); }
 
     /** Whether the word at `i` takes a capital for what it is, not for where it stands. */
     rule(ws, i) {
-        const { given, amb, common } = this.lists;
+        const { given, amb, common, surname, title } = this.lists;
         const w = ws[i], f = w.f, after = ws[i + 1], before = ws[i - 1];
         const nx = after && w.joined && after.geo && !after.suffix ? after : null;
         const pv = before && before.joined && before.geo ? before : null;
         if (w.cut) return false;
         if (FUNCTION_WORDS.has(f) || f.length === 1)
-            return f.length === 1 && w.stop && !!after && (this.kind(after.f) === "person" || this.isSurname(after.f));
-        const kind = this.kind(f), last = pv ? pv.f[pv.f.length - 1] : "";
+            return f.length === 1 && w.stop && !(before && !before.geo && /^\d+$/.test(before.text)) && !!after && (this.kind(after.f) === "person" || this.isSurname(after.f));
+        const kind = this.kind(f), last = pv ? pv.f[pv.f.length - 1] : "", z = f[f.length - 1];
         if (NAME_KINDS.includes(kind)) return true;
         const isCommon = common.has(f);
         if (pv && (given.has(pv.f) || (amb.has(pv.f) && pv.cap))) {
             const L = lemmas(f);
-            if (!isCommon && (this.isSurname(f) || (f.length > 4 && L.some((l) => ends(l, SURNAME_ENDS))))) return true;
-            if (L.some((l) => NUMBERS.has(l)) && (!NUMBERS.has(f) || !VOWELS.includes(last))) return true;
+            if (!isCommon && ((given.has(pv.f) && L.some((l) => surname.has(l) && !common.has(l))) || (f.length > 4 && L.some((l) => ends(l, SURNAME_ENDS))))) return true;
+            if (L.some((l) => NUMBERS.has(l)) && !ends(f, ["ად", "ში"])
+                && ((!VOWELS.includes(last) && f !== "პირველი") || (!NUMBERS.has(f) && !L.includes("პირველი")))) return true;
         }
         if (given.has(f) && (!isCommon || (nx && this.isSurname(nx.f)))) return true;
         if (kind === "lo" || kind === "chi" || kind === "clo" || amb.has(f)) {
-            if (pv && both(pv.f).some((l) => CUES.has(l))) return true;
-            if (nx && amb.has(f) && this.isSurname(nx.f) && !common.has(nx.f)) return true;
+            if (pv && ((!VOWELS.includes(last) && CUES.has(pv.f + "ი")) || (HEAD_CUES.has(pv.f) && VOWELS.includes(z)))) return true;
+            if (nx && amb.has(f) && !common.has(nx.f) && lemmas(nx.f).some((l) => (ends(l, SURNAME_ENDS) && surname.has(l))
+                || (ends(l, ["შვილი", "ძე"]) && l.length > 5))) return true;
         }
-        if (nx && (kind === "title" || both(f).some((l) => TITLES.has(l)))) {
-            const z = f[f.length - 1];
-            if ((!(VOWELS + "სთდ").includes(z) || f.endsWith("მა") || "იეოა".includes(z)) && !ends(f, ["ით", "ად"])
-                && (this.kind(nx.f) === "person" || given.has(nx.f))) return true;
-        }
+        if (nx && !KIN.has(f) && (TITLES.has(f) || (title.has(f) && VOWELS.includes(z))
+            || (!(VOWELS + "სთდმ").includes(z) && (TITLES.has(f + "ი") || title.has(f + "ი"))))
+            && (this.kind(nx.f) === "person" || given.has(nx.f)) && !(z === "ი" && ends(nx.f, ["ს", "მა", "სა", "მ"]))) return true;
         if (pv && pv.cap && last === "ს" && lemmas(f).some((l) => STREETS.has(l))) return true;
         if (nx && COMPASS.has(f) && ["always", "hi"].includes(this.kind(nx.f))) return true;
-        return !!pv && !isCommon && f.length >= 4 && kind === undefined && !(VOWELS + "სთ").includes(last)
-            && both(pv.f).some((l) => PLACE_CUES.has(l));
+        return !!pv && !isCommon && f.length >= 4 && kind === undefined && !VOWELS.includes(last) && PLACE_CUES.has(pv.f + "ი");
     }
 
     /** The longest multi-word name that starts at `i`: for each word whether it is big. */

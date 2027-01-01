@@ -13,7 +13,7 @@ const BICAMERAL_RULES = {
 /**
  * Convert between scripts. `options.verse`: bicameral targets also capitalise the first letter of every line.
  * `options.names` (an opened name pack, `capitals.open`): bicameral targets also capitalise names; `verse` is then on
- * unless it is false.
+ * unless it is false. `options.marks: false`: an apostrophe after a letter is text, not a capital mark (ა'ნბანი).
  */
 const convert = (str, from, to, options = {}) => {
     let dir = { from, to }
@@ -119,17 +119,17 @@ const abbreviationStops = (str, script) => {
 /** A letter marked by hand (ა'ნბანი) at the start of a word. */
 const MARKED = /(^|[^ა-ჿᲐ-Ჿ'])([ა-ჿ])'(?=[ა-ჿ])/g;
 
-const convertWithNames = (str, from, to, { names, verse = true }) => {
+const convertWithNames = (str, from, to, { names, verse = true, marks = true }) => {
     const { upper, lower } = BICAMERAL_RULES[to];
     const plain = from === "mkhedruli" ? str : convertUnicameral(str, from, "mkhedruli");
-    const marks = [];
+    const marked = [];
     let cut = 0;
-    const text = plain.replace(MARKED, (m, before, letter, at) => {
-        marks.push(at + before.length - cut++);
+    const text = !marks ? plain : plain.replace(MARKED, (m, before, letter, at) => {
+        marked.push(at + before.length - cut++);
         return before + letter;
     });
     const cased = names.capitalise(text, { verse }).split("");
-    for (const i of marks) cased[i] = toUpperCase(cased[i], "mkhedruli", "mtavruli");
+    for (const i of marked) cased[i] = toUpperCase(cased[i], "mkhedruli", "mtavruli");
     return cased.map((ch) => {
         const isCapital = ch >= "Ა" && ch <= "Ჿ";
         const key = data.alphabets[isCapital ? upper : lower][indexOfChar(isCapital ? "mtavruli" : "mkhedruli", ch)];
@@ -139,7 +139,7 @@ const convertWithNames = (str, from, to, { names, verse = true }) => {
 
 const convertBicameral = (str, from, to, options = {}) => {
     if (options.names) return convertWithNames(str, from, to, options);
-    const { verse = false } = options;
+    const { verse = false, marks = true } = options;
     let upperScript = BICAMERAL_RULES[to].upper;
     let lowerScript = BICAMERAL_RULES[to].lower;
 
@@ -164,7 +164,7 @@ const convertBicameral = (str, from, to, options = {}) => {
     if (verse)
         converted = converted.replace(LINE_START, (m, nl, pre, letter) => nl + pre + toUpperCase(letter, lowerScript, upperScript));
 
-    let matched = converted.match(/[ა-ჿႠ-ჅჇჍⴀ-ⴥⴧⴭᲐ-Ჿ]'/g);
+    let matched = !marks ? null : converted.match(/[ა-ჿႠ-ჅჇჍⴀ-ⴥⴧⴭᲐ-Ჿ]'/g);
     if (matched != null)
         for (let i = 0; i < matched.length; i++) {
             converted = setCharAt(

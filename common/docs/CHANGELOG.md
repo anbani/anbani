@@ -7,7 +7,9 @@ Per-package history before 4.0 is in each package's README.
 - The script that pairs Asomtavruli capitals with Mtavruli is called დეკორატიული. The earlier name სასათაურე and the id
   `sasataure` keep working. Python accepts both Georgian names for the first time.
 - JavaScript: names take capitals in the two-case scripts. `capitals.open(bytes)` opens the separate name pack (release
-  `names-ka-c9b963ccbd57`), `convert(text, from, to, { names })` uses it. Without a pack nothing changes.
+  `names-ka-0e65d29f0796`), `convert(text, from, to, { names })` uses it. Without a pack nothing changes.
+- JavaScript: `convert(text, from, to, { marks: false })` leaves an apostrophe after a letter alone instead of reading it
+  as a capital mark.
 - Python: the package metadata names the licence GPL-3.0-or-later.
 - Rattle: the TextArt fonts of 1.10.0 to 1.11.0.
 
