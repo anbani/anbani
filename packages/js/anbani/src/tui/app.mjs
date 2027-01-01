@@ -12,7 +12,7 @@ import * as loremScreen from "./screens/lorem.mjs";
 import * as nlp from "./screens/nlp.mjs";
 import * as toolkit from "./screens/toolkit.mjs";
 
-export const VERSION = "4.0.0";
+export const VERSION = "4.0.1";
 const SCREENS = [converter, alphabet, loremScreen, nlp, toolkit];
 const BY_ID = Object.fromEntries(SCREENS.map((s) => [s.id, s]));
 

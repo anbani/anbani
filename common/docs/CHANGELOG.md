@@ -2,6 +2,13 @@
 
 Per-package history before 4.0 is in each package's README.
 
+## 4.0.1 (anbani JS, Python) · 4.0.2 (Anbani Rattle)
+
+- The script that pairs Asomtavruli capitals with Mtavruli is called დეკორატიული. The earlier name სასათაურე and the id
+  `sasataure` keep working. Python accepts both Georgian names for the first time.
+- Python: the package metadata names the licence GPL-3.0-or-later.
+- Rattle: the TextArt fonts of 1.10.0 to 1.11.0.
+
 ## 1.11.0 (anbani-textart)
 
 - Seven new block fonts bring the collection to 33 styles. GPT-6.3 Astra drew Anbani Kilim, Niello, Murmuration,

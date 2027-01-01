@@ -72,12 +72,12 @@ fn main() {
 
 ### Rattle library and CLI
 
-The native Rattle library and Linux x86-64-v3 executable are available from [GitHub Releases](https://github.com/anbani/anbani/releases/tag/rattle-v4.0.1). Download the CLI archive, verify it against the release's `SHA256SUMS`, and extract it:
+The native Rattle library and Linux x86-64-v3 executable are available from [GitHub Releases](https://github.com/anbani/anbani/releases/tag/rattle-v4.0.2). Download the CLI archive, verify it against the release's `SHA256SUMS`, and extract it:
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS
-tar -xzf anbani-rattle-v4.0.1-x86_64-v3-linux.tar.gz
-./anbani-rattle-v4.0.1/anbani-rattle call core.convert "ანბანი" mkhedruli asomtavruli
+tar -xzf anbani-rattle-v4.0.2-x86_64-v3-linux.tar.gz
+./anbani-rattle-v4.0.2/anbani-rattle call core.convert "ანბანი" mkhedruli asomtavruli
 # "ႠႬႡႠႬႨ"
 ```
 
@@ -111,7 +111,7 @@ The JavaScript and Python packages are pure implementations with no required nat
 | [TextArt · `anbani-textart`](https://www.npmjs.com/package/anbani-textart) | `npm install anbani-textart` | [TextArt API](packages/js/textart) |
 | [Rust core · `anbani-core`](https://crates.io/crates/anbani-core) | `cargo add anbani-core` | [Rust workspace](packages/rs) |
 | [Rust CLI · `anbani-cli`](https://crates.io/crates/anbani-cli) | `cargo install anbani-cli --locked` | [CLI commands](packages/rs#cli) |
-| [Rattle · `anbani-rattle`](https://github.com/anbani/anbani/releases/tag/rattle-v4.0.1) | GitHub release source and Linux CLI archives | [Rattle API and build guide](packages/rattle) |
+| [Rattle · `anbani-rattle`](https://github.com/anbani/anbani/releases/tag/rattle-v4.0.2) | GitHub release source and Linux CLI archives | [Rattle API and build guide](packages/rattle) |
 
 Other published Rust crates are [`anbani-api`](https://crates.io/crates/anbani-api), [`anbani-spell`](https://crates.io/crates/anbani-spell), [`anbani-tui`](https://crates.io/crates/anbani-tui) and [`anbani-mcp`](https://crates.io/crates/anbani-mcp).
 

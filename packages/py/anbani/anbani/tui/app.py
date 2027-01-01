@@ -16,7 +16,7 @@ from .term import Term, CUR_HIDE, EL, move_to
 from .clipboard import osc52
 from .screens import converter, alphabet, lorem as lorem_screen, nlp, toolkit
 
-VERSION = "4.0.0"
+VERSION = "4.0.1"
 SCREENS = [converter, alphabet, lorem_screen, nlp, toolkit]
 BY_ID = {s.id: s for s in SCREENS}
 
