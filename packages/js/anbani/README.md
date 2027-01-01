@@ -128,8 +128,8 @@ anbani.core.convert("ი'ყო ა'რაბეთს რ'ოსტევან
 ```
 
 ### Capitals for names
-With a name pack the two-case scripts also capitalise names: people, places, organisations, nationalities, acronyms. The pack is a separate file, so the library stays small for everyone else. Both files are in the release [`names-ka-0e65d29f0796`](https://github.com/anbani/anbani/releases/tag/names-ka-0e65d29f0796):
-- `names.anbn` (8 MB, 3.4 MB compressed): 1.5 million name forms and 92,000 names of several words
+With a name pack the two-case scripts also capitalise names: people, places, organisations, nationalities, acronyms. The pack is a separate file, so the library stays small for everyone else. Both files are in the release [`names-ka-a78ad0f048e0`](https://github.com/anbani/anbani/releases/tag/names-ka-a78ad0f048e0):
+- `names.anbn` (8 MB, 3.3 MB compressed): 1.5 million name forms and 90,000 names of several words
 - `names-small.anbn` (1.7 MB, 0.6 MB compressed), for browsers: nearly as good in books, but finds fewer rare names
 
 ```javascript
