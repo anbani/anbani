@@ -2,7 +2,7 @@
 
 Per-package history before 4.0 is in each package's README.
 
-## 4.0.1 (anbani JS, Python) · 4.0.2 (Anbani Rattle)
+## 4.0.1 (anbani JS, Python) · 4.0.3 (Anbani Rattle)
 
 - The script that pairs Asomtavruli capitals with Mtavruli is called დეკორატიული. The earlier name სასათაურე and the id
   `sasataure` keep working. Python accepts both Georgian names for the first time.
@@ -11,7 +11,7 @@ Per-package history before 4.0 is in each package's README.
 - JavaScript: `convert(text, from, to, { marks: false })` leaves an apostrophe after a letter alone instead of reading it
   as a capital mark.
 - Python: the package metadata names the licence GPL-3.0-or-later.
-- Rattle: the TextArt fonts of 1.10.0 to 1.11.0.
+- Rattle: the TextArt fonts of 1.10.0 to 1.11.0. Version 4.0.2 was tagged but never released; 4.0.3 is the same library.
 
 ## 1.11.0 (anbani-textart)
 

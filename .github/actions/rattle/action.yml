@@ -3,6 +3,22 @@ description: Verify the pinned upstream checkout, compiler release bundle and Ba
 runs:
   using: composite
   steps:
+    # One proof action needs about 15 of the hosted runner's 16 GB; without room to spare the machine is lost mid-proof.
+    - name: Add swap for the proofs
+      shell: bash
+      run: |
+        set -euo pipefail
+        swap=/rattle.swap
+        if [[ ! -e "$swap" ]]; then
+          free_gib=$(df --output=avail -BG / | tail -1 | tr -dc '0-9')
+          (( free_gib >= 40 )) || { echo "only ${free_gib} GiB free on /, 40 needed for swap" >&2; exit 1; }
+          sudo fallocate -l 16G "$swap"
+          sudo chmod 600 "$swap"
+          sudo mkswap "$swap"
+          sudo swapon "$swap"
+        fi
+        swapon --show
+        free -h
     - shell: bash
       run: |
         set -euo pipefail
