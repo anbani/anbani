@@ -10,7 +10,11 @@ const BICAMERAL_RULES = {
     khutsuri: { upper: "asomtavruli", lower: "nuskhuri" },
 };
 
-/** Convert between scripts. `options.verse`: bicameral targets also capitalise the first letter of every line. */
+/**
+ * Convert between scripts. `options.verse`: bicameral targets also capitalise the first letter of every line.
+ * `options.names` (an opened name pack, `capitals.open`): bicameral targets also capitalise names; `verse` is then on
+ * unless it is false.
+ */
 const convert = (str, from, to, options = {}) => {
     let dir = { from, to }
     checkForAliases(dir)
@@ -112,7 +116,30 @@ const abbreviationStops = (str, script) => {
     return stops;
 };
 
-const convertBicameral = (str, from, to, { verse = false } = {}) => {
+/** A letter marked by hand (ა'ნბანი) at the start of a word. */
+const MARKED = /(^|[^ა-ჿᲐ-Ჿ'])([ა-ჿ])'(?=[ა-ჿ])/g;
+
+const convertWithNames = (str, from, to, { names, verse = true }) => {
+    const { upper, lower } = BICAMERAL_RULES[to];
+    const plain = from === "mkhedruli" ? str : convertUnicameral(str, from, "mkhedruli");
+    const marks = [];
+    let cut = 0;
+    const text = plain.replace(MARKED, (m, before, letter, at) => {
+        marks.push(at + before.length - cut++);
+        return before + letter;
+    });
+    const cased = names.capitalise(text, { verse }).split("");
+    for (const i of marks) cased[i] = toUpperCase(cased[i], "mkhedruli", "mtavruli");
+    return cased.map((ch) => {
+        const isCapital = ch >= "Ა" && ch <= "Ჿ";
+        const key = data.alphabets[isCapital ? upper : lower][indexOfChar(isCapital ? "mtavruli" : "mkhedruli", ch)];
+        return key === undefined || key === "" ? ch : key;
+    }).join("");
+};
+
+const convertBicameral = (str, from, to, options = {}) => {
+    if (options.names) return convertWithNames(str, from, to, options);
+    const { verse = false } = options;
     let upperScript = BICAMERAL_RULES[to].upper;
     let lowerScript = BICAMERAL_RULES[to].lower;
 

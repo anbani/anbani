@@ -7,6 +7,7 @@ import contractions from "./lib/contractions.mjs";
 import georgianisation from "./lib/georgianisation.mjs";
 import preprocessing from "./lib/preprocessing.mjs";
 import morse from "./lib/morse.mjs";
+import capitals from "./lib/capitals.mjs";
 
 const nlp = { contractions, georgianisation, preprocessing };
 
@@ -30,8 +31,8 @@ let ab = {
 }
 
 const anbani = {
-    core, lorem, toolkit, data, utils, ab, nlp, morse
+    core, lorem, toolkit, data, utils, ab, nlp, morse, capitals
 };
 
-export {core, lorem, toolkit, data, utils, ab, nlp, morse}
+export {core, lorem, toolkit, data, utils, ab, nlp, morse, capitals}
 export default anbani

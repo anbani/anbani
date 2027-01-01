@@ -127,6 +127,17 @@ anbani.core.convert("ი'ყო ა'რაბეთს რ'ოსტევან
 // 'Ⴈყო Ⴀრაბეთს Ⴐოსტევან'
 ```
 
+### Capitals for names
+With a name pack the two-case scripts also capitalise names: people, places, organisations, nationalities, acronyms. The pack is a separate file, [`names.anbn`](https://github.com/anbani/anbani/releases/tag/names-ka-c9b963ccbd57) (8 MB, 3.4 MB compressed: 1.5 million name forms and 92,000 names of several words), so the library stays small for everyone else.
+```javascript
+import { readFileSync } from "node:fs";
+const names = anbani.capitals.open(readFileSync("names.anbn")); // in a browser: an ArrayBuffer you fetched
+
+anbani.core.convert("ლაშა ყანდაშვილი აშშ-ში ცხოვრობს.", "mkhedruli", "tfileliseuli", { names })
+// 'Ლაშა Ყანდაშვილი ᲐᲨᲨ-ში ცხოვრობს.'
+```
+Every line starts with a capital, as in verse; pass `verse: false` for prose with hard line breaks. The rules are deterministic and run offline. They make mistakes: on passages from Georgian books, 97 of 100 name capitals were right and 87 of 100 names were found.
+
 Here are all of the conversions supported. Note that you may convert `to` any of these types but not all of them are supported to be converted `from`. In other words, you can only convert from Mkhedruli, Asomtavruli, Nuskhuri, Mtavruli, and Qwerty, since there is no 1-to-1 relation amongst others.
 
 
