@@ -80,9 +80,10 @@ textArt.keys
 //   'Anbani Chukurtma',    'Anbani Frond',        'Anbani Conveyor',
 //   'Anbani Skybridge',    'Anbani Kilim',        'Anbani Niello',
 //   'Anbani Murmuration',  'Anbani Orca',         'Anbani Palace',
-//   'Anbani Slipstream',   'Anbani Via',
+//   'Anbani Slipstream',   'Anbani Via',           'Anbani Aivani',
+//   'Anbani StarChart',
 //   'Anbani Lines Double',  'Anbani Lines Thin',   'Anbani Lines Light',
-//   'Anbani Afterglow',
+//   'Anbani Afterglow',    'Anbani Louver',
 //   'Anbani Sample Style'
 // ]
 
@@ -142,7 +143,7 @@ textArt.fonts['Anbani Block Regular'].contact
 
 ### Fonts designed with AI models
 
-Nine fonts added in 1.9.0, five in 1.10.0 and seven in 1.11.0 were drawn by AI models and art-directed, curated and picked by Giorgi Gachechiladze. Each font's `author.name` credits both:
+Nine fonts added in 1.9.0, five in 1.10.0, seven in 1.11.0 and three in 1.12.0 were drawn by AI models and art-directed, curated and picked by Giorgi Gachechiladze. Each font's `author.name` credits both:
 
 | Font | Model | Style |
 |---|---|---|
@@ -160,6 +161,7 @@ Nine fonts added in 1.9.0, five in 1.10.0 and seven in 1.11.0 were drawn by AI m
 | Anbani Conveyor | Claude Opus 5.6 (Anthropic) | conveyor belts with chevrons that run the way the pen does |
 | Anbani Skybridge | Claude Opus 5.6 (Anthropic) | panel towers joined by bridges, with rooftops |
 | Anbani Afterglow | Claude Opus 5.6 (Anthropic) | oscilloscope sweeps that decay like phosphor |
+| Anbani Louver | Gemini Helium (Google) | letterforms cut through horizontal shutter slats |
 | Anbani Kilim | GPT-6.3 Astra (OpenAI) | woven diamond motifs and serrated edges |
 | Anbani Niello | GPT-6.3 Astra (OpenAI) | silver chain links made of figure eights and infinity signs |
 | Anbani Murmuration | GPT-6.3 Astra (OpenAI) | flocks of ASCII letters and punctuation |
@@ -167,6 +169,8 @@ Nine fonts added in 1.9.0, five in 1.10.0 and seven in 1.11.0 were drawn by AI m
 | Anbani Palace | GPT-6.3 Astra (OpenAI) | fluted columns and stepped arches |
 | Anbani Slipstream | GPT-6.3 Astra (OpenAI) | slanted strokes with tapered speed lines |
 | Anbani Via | GPT-6.3 Astra (OpenAI) | circuit traces with round contacts and square pads |
+| Anbani Aivani | Gemini Helium (Google) | carved wooden balcony rails and pierced diamonds |
+| Anbani StarChart | Gemini Helium (Google) | stars joined by fine constellation lines |
 
 Burin, Cloison and Footlights take their letterforms from Anbani Pixel (OFL-1.1) by Giorgi Gachechiladze.
 

@@ -416,6 +416,24 @@
       "notice": "Drawn by GPT-6.3 Astra (OpenAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
     },
     {
+      "path": "data/textart/BlockFont/BlockAivani.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by Gemini Helium (Google) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
+      "path": "data/textart/BlockFont/BlockStarChart.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by Gemini Helium (Google) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
       "path": "data/textart/LineFont/LinesDouble.yml",
       "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
       "origin": {
@@ -471,6 +489,15 @@
         "rust"
       ],
       "notice": "Drawn by Claude Opus 5.6 (Anthropic) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
+    },
+    {
+      "path": "data/textart/LineFont/LinesLouver.yml",
+      "license": "GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)",
+      "consumers": [
+        "textart",
+        "rust"
+      ],
+      "notice": "Drawn by Gemini Helium (Google) with Giorgi Gachechiladze (art direction, curation and selection), 2026."
     },
     {
       "path": "data/textart/collection.json",

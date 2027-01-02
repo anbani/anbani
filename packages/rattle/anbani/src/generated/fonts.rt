@@ -34,8 +34,11 @@ mod font_29;
 mod font_30;
 mod font_31;
 mod font_32;
+mod font_33;
+mod font_34;
+mod font_35;
 
-pub static FONTS: [Font; 33] = [
+pub static FONTS: [Font; 36] = [
     font_00::VALUE,
     font_01::VALUE,
     font_02::VALUE,
@@ -69,4 +72,7 @@ pub static FONTS: [Font; 33] = [
     font_30::VALUE,
     font_31::VALUE,
     font_32::VALUE,
+    font_33::VALUE,
+    font_34::VALUE,
+    font_35::VALUE,
 ];

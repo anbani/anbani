@@ -82,6 +82,10 @@ common/data/textart/BlockFont/BlockSlipstream.yml — GPL-3 (YAML declaration); 
   Drawn by GPT-6.3 Astra (OpenAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026.
 common/data/textart/BlockFont/BlockVia.yml — GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)
   Drawn by GPT-6.3 Astra (OpenAI) with Giorgi Gachechiladze (art direction, curation and selection), 2026.
+common/data/textart/BlockFont/BlockAivani.yml — GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)
+  Drawn by Gemini Helium (Google) with Giorgi Gachechiladze (art direction, curation and selection), 2026.
+common/data/textart/BlockFont/BlockStarChart.yml — GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)
+  Drawn by Gemini Helium (Google) with Giorgi Gachechiladze (art direction, curation and selection), 2026.
 common/data/textart/LineFont/LinesDouble.yml — GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)
   https://github.com/Anbani/TextArt/blob/2cd6fe429b0bee07aea29e5c9bce3f96be3dce84/src/fonts/LineFont/LinesDouble.yml
   Giorgi Gachechiladze / Anbani.ge; original author/license metadata retained in definitions.
@@ -93,6 +97,8 @@ common/data/textart/LineFont/LinesThin.yml — GPL-3 (YAML declaration); GPL-3.0
   Giorgi Gachechiladze / Anbani.ge; original author/license metadata retained in definitions.
 common/data/textart/LineFont/LinesAfterglow.yml — GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)
   Drawn by Claude Opus 5.6 (Anthropic) with Giorgi Gachechiladze (art direction, curation and selection), 2026.
+common/data/textart/LineFont/LinesLouver.yml — GPL-3 (YAML declaration); GPL-3.0-or-later (package declaration)
+  Drawn by Gemini Helium (Google) with Giorgi Gachechiladze (art direction, curation and selection), 2026.
 common/data/textart/collection.json — GPL-3.0-or-later
   https://github.com/Anbani/TextArt/blob/2cd6fe429b0bee07aea29e5c9bce3f96be3dce84/src/lib/Collection.mjs
   Ordered public selection; Rounded remains defined but unselected; SampleFont remains algorithmic.

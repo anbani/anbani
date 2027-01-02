@@ -27,9 +27,12 @@
   { "kind": "BlockFont", "title": "Anbani Palace" },
   { "kind": "BlockFont", "title": "Anbani Slipstream" },
   { "kind": "BlockFont", "title": "Anbani Via" },
+  { "kind": "BlockFont", "title": "Anbani Aivani" },
+  { "kind": "BlockFont", "title": "Anbani StarChart" },
   { "kind": "LineFont", "title": "Anbani Lines Double" },
   { "kind": "LineFont", "title": "Anbani Lines Thin" },
   { "kind": "LineFont", "title": "Anbani Lines Light" },
   { "kind": "LineFont", "title": "Anbani Afterglow" },
+  { "kind": "LineFont", "title": "Anbani Louver" },
   { "kind": "SampleFont", "title": "Anbani Sample Style" }
 ]

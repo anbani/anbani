@@ -33,12 +33,15 @@ const groups = {
     ['BlockPalace', 'Anbani Palace'],
     ['BlockSlipstream', 'Anbani Slipstream'],
     ['BlockVia', 'Anbani Via'],
+    ['BlockAivani', 'Anbani Aivani'],
+    ['BlockStarChart', 'Anbani StarChart'],
   ],
   LineFont: [
     ['LinesDouble', 'Anbani Lines Double'],
     ['LinesThin', 'Anbani Lines Thin'],
     ['LinesLight', 'Anbani Lines Light'],
     ['LinesAfterglow', 'Anbani Afterglow'],
+    ['LinesLouver', 'Anbani Louver'],
   ],
 };
 

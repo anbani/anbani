@@ -34,10 +34,13 @@ const fonts = [
   new BlockFont("Anbani Palace", BlockFontDefs),
   new BlockFont("Anbani Slipstream", BlockFontDefs),
   new BlockFont("Anbani Via", BlockFontDefs),
+  new BlockFont("Anbani Aivani", BlockFontDefs),
+  new BlockFont("Anbani StarChart", BlockFontDefs),
   new LineFont("Anbani Lines Double", LineFontDefs),
   new LineFont("Anbani Lines Thin", LineFontDefs),
   new LineFont("Anbani Lines Light", LineFontDefs),
   new LineFont("Anbani Afterglow", LineFontDefs),
+  new LineFont("Anbani Louver", LineFontDefs),
   new SampleFont(),
 ];
 

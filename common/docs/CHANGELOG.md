@@ -13,6 +13,12 @@ Per-package history before 4.0 is in each package's README.
 - Python: the package metadata names the licence GPL-3.0-or-later.
 - Rattle: the TextArt fonts of 1.10.0 to 1.11.0. Version 4.0.2 was tagged but never released; 4.0.3 is the same library.
 
+## 1.12.0 (anbani-textart)
+
+- Anbani Aivani, Louver and StarChart bring the collection to 36 styles. Gemini Helium drew the three fonts
+  with art direction and selection by Giorgi Gachechiladze.
+- Each font covers all 33 Georgian letters in Mkhedruli and Asomtavruli, Latin A–Z, digits and punctuation.
+
 ## 1.11.0 (anbani-textart)
 
 - Seven new block fonts bring the collection to 33 styles. GPT-6.3 Astra drew Anbani Kilim, Niello, Murmuration,
