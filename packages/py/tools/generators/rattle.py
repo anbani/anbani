@@ -26,6 +26,10 @@ NGRAMS_OUT = Path("packages/rattle/anbani/src/generated/ngrams.rt")
 NGRAM_CHUNKS_OUT = Path("packages/rattle/anbani/ngram_chunks")
 NGRAM_DEPS_OUT = Path("packages/rattle/anbani/ngram_deps.bzl")
 NGRAM_CHUNK_SIZE = 2048
+FONT_CHUNKS_OUT = Path("packages/rattle/anbani/font_chunks")
+FONT_DEPS_OUT = Path("packages/rattle/anbani/font_deps.bzl")
+# The proof of one crate holds all its glyphs in memory (about 0.3 GB a font), so the fonts are checked in small groups.
+FONTS_PER_CHUNK = 3
 LETTER_NUMBERS_OUT = Path("packages/rattle/anbani/src/generated/letter_numbers.rt")
 LETTER_NUMBERS_SPEC_OUT = Path("packages/rattle/anbani/specs/LetterNumbersData.antt")
 NUMBERS_SPEC_OUT = Path("packages/rattle/anbani/specs/NumbersData.antt")
@@ -559,19 +563,47 @@ def art_files(root: Path, rendered: dict[Path, bytes] | None = None) -> dict[Pat
     if len(entries) != int(declaration.group(1)):
         raise ValueError("TextArt font count differs from its table")
     directory = Path("packages/rattle/anbani/src/generated")
+    banner = "GENERATED from common/data/textart. Do not edit."
     output = {}
-    modules = []
-    for index, entry in enumerate(entries):
-        module = f"font_{index:02}"
-        modules.append(module)
-        output[directory / "fonts" / f"{module}.rt"] = (
-            "// GENERATED from common/data/textart. Do not edit.\nuse crate::art::{Font, Kind};\n\n" +
-            "pub const VALUE: Font = " + entry + ";\n").encode("utf-8")
-    declarations = "\n".join(f"mod {module};" for module in modules)
-    values = "\n".join(f"    {module}::VALUE," for module in modules)
-    output[directory / "fonts.rt"] = (
-        "// GENERATED from common/data/textart. Do not edit.\nuse crate::art::Font;\n\n" +
-        f"{declarations}\n\npub static FONTS: [Font; {len(entries)}] = [\n{values}\n];\n").encode("utf-8")
+    crates = []
+    dependencies = [f"# {banner}", "FONT_DEPS = ["]
+    for start in range(0, len(entries), FONTS_PER_CHUNK):
+        group = entries[start:start + FONTS_PER_CHUNK]
+        name = f"fonts_{start // FONTS_PER_CHUNK:02d}"
+        crate = f"anbani_{name}"
+        package = FONT_CHUNKS_OUT / name
+        crates.append(crate)
+        dependencies.append(f'    "//anbani/font_chunks/{name}:{crate}",')
+        output[package / "src" / f"{name}.rt"] = "\n".join([
+            f"// {banner}", "use anbani_font_engine::{Font, Kind};", "",
+            f"pub(super) static FONTS: [Font; {len(group)}] = [", *(f"    {entry}," for entry in group), "];", "",
+        ]).encode("utf-8")
+        output[package / "src/lib.rt"] = "\n".join([
+            f"// {banner}", '#![targets("x86_64-linux")]', "", f"mod {name};", "use anbani_font_engine::Font;", "",
+            "#[total]", "pub fn fonts() -> &'static [Font] {", f"    &{name}::FONTS", "}", "",
+            "#[total]", "pub fn find(key: &str) -> Option<&'static Font> {",
+            f"    anbani_font_engine::find(&{name}::FONTS, key)", "}", "",
+        ]).encode("utf-8")
+        output[package / "BUILD.bazel"] = (
+            f"# {banner}\n"
+            'load("@rattle//bazel:rules.bzl", "rattle_library")\n\n'
+            "rattle_library(\n"
+            f'    name = "{crate}",\n'
+            "    const_eval = True,\n"
+            '    deps = ["@rattle//library/std", "//anbani/font_engine:anbani_font_engine"],\n'
+            '    visibility = ["//visibility:public"],\n)\n'
+        ).encode("utf-8")
+        output[package / "proofs/Lib.antt"] = b"pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic\n"
+    output[FONT_DEPS_OUT] = "\n".join([*dependencies, "]", ""]).encode("utf-8")
+    lookups = []
+    for crate in crates:
+        lookups.extend([f"    if let Some(font) = {crate}::find(key) {{", "        return Some(font);", "    }"])
+    output[directory / "fonts.rt"] = "\n".join([
+        f"// {banner}", "use anbani_font_engine::Font;", "",
+        "/// Every `TextArt` font, in the collection's order.", "#[total]", "pub fn fonts() -> Vec<&'static Font> {",
+        "    let mut all = Vec::new();", *(f"    all.extend({crate}::fonts());" for crate in crates), "    all", "}", "",
+        "#[total]", "pub(crate) fn find(key: &str) -> Option<&'static Font> {", *lookups, "    None", "}", "",
+    ]).encode("utf-8")
     output[directory / "homoglyphs.rt"] = homoglyphs.replace(b"use super::homoglyph::Candidate;", b"use crate::art::homoglyph::Candidate;")
     return output
 

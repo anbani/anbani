@@ -1,0 +1,15 @@
+// GENERATED from common/data/textart. Do not edit.
+#![targets("x86_64-linux")]
+
+mod fonts_10;
+use anbani_font_engine::Font;
+
+#[total]
+pub fn fonts() -> &'static [Font] {
+    &fonts_10::FONTS
+}
+
+#[total]
+pub fn find(key: &str) -> Option<&'static Font> {
+    anbani_font_engine::find(&fonts_10::FONTS, key)
+}

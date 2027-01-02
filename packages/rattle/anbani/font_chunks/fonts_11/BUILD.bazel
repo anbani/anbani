@@ -1,0 +1,9 @@
+# GENERATED from common/data/textart. Do not edit.
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "anbani_fonts_11",
+    const_eval = True,
+    deps = ["@rattle//library/std", "//anbani/font_engine:anbani_font_engine"],
+    visibility = ["//visibility:public"],
+)

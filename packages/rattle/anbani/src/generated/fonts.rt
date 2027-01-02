@@ -1,78 +1,62 @@
 // GENERATED from common/data/textart. Do not edit.
-use crate::art::Font;
+use anbani_font_engine::Font;
 
-mod font_00;
-mod font_01;
-mod font_02;
-mod font_03;
-mod font_04;
-mod font_05;
-mod font_06;
-mod font_07;
-mod font_08;
-mod font_09;
-mod font_10;
-mod font_11;
-mod font_12;
-mod font_13;
-mod font_14;
-mod font_15;
-mod font_16;
-mod font_17;
-mod font_18;
-mod font_19;
-mod font_20;
-mod font_21;
-mod font_22;
-mod font_23;
-mod font_24;
-mod font_25;
-mod font_26;
-mod font_27;
-mod font_28;
-mod font_29;
-mod font_30;
-mod font_31;
-mod font_32;
-mod font_33;
-mod font_34;
-mod font_35;
+/// Every `TextArt` font, in the collection's order.
+#[total]
+pub fn fonts() -> Vec<&'static Font> {
+    let mut all = Vec::new();
+    all.extend(anbani_fonts_00::fonts());
+    all.extend(anbani_fonts_01::fonts());
+    all.extend(anbani_fonts_02::fonts());
+    all.extend(anbani_fonts_03::fonts());
+    all.extend(anbani_fonts_04::fonts());
+    all.extend(anbani_fonts_05::fonts());
+    all.extend(anbani_fonts_06::fonts());
+    all.extend(anbani_fonts_07::fonts());
+    all.extend(anbani_fonts_08::fonts());
+    all.extend(anbani_fonts_09::fonts());
+    all.extend(anbani_fonts_10::fonts());
+    all.extend(anbani_fonts_11::fonts());
+    all
+}
 
-pub static FONTS: [Font; 36] = [
-    font_00::VALUE,
-    font_01::VALUE,
-    font_02::VALUE,
-    font_03::VALUE,
-    font_04::VALUE,
-    font_05::VALUE,
-    font_06::VALUE,
-    font_07::VALUE,
-    font_08::VALUE,
-    font_09::VALUE,
-    font_10::VALUE,
-    font_11::VALUE,
-    font_12::VALUE,
-    font_13::VALUE,
-    font_14::VALUE,
-    font_15::VALUE,
-    font_16::VALUE,
-    font_17::VALUE,
-    font_18::VALUE,
-    font_19::VALUE,
-    font_20::VALUE,
-    font_21::VALUE,
-    font_22::VALUE,
-    font_23::VALUE,
-    font_24::VALUE,
-    font_25::VALUE,
-    font_26::VALUE,
-    font_27::VALUE,
-    font_28::VALUE,
-    font_29::VALUE,
-    font_30::VALUE,
-    font_31::VALUE,
-    font_32::VALUE,
-    font_33::VALUE,
-    font_34::VALUE,
-    font_35::VALUE,
-];
+#[total]
+pub(crate) fn find(key: &str) -> Option<&'static Font> {
+    if let Some(font) = anbani_fonts_00::find(key) {
+        return Some(font);
+    }
+    if let Some(font) = anbani_fonts_01::find(key) {
+        return Some(font);
+    }
+    if let Some(font) = anbani_fonts_02::find(key) {
+        return Some(font);
+    }
+    if let Some(font) = anbani_fonts_03::find(key) {
+        return Some(font);
+    }
+    if let Some(font) = anbani_fonts_04::find(key) {
+        return Some(font);
+    }
+    if let Some(font) = anbani_fonts_05::find(key) {
+        return Some(font);
+    }
+    if let Some(font) = anbani_fonts_06::find(key) {
+        return Some(font);
+    }
+    if let Some(font) = anbani_fonts_07::find(key) {
+        return Some(font);
+    }
+    if let Some(font) = anbani_fonts_08::find(key) {
+        return Some(font);
+    }
+    if let Some(font) = anbani_fonts_09::find(key) {
+        return Some(font);
+    }
+    if let Some(font) = anbani_fonts_10::find(key) {
+        return Some(font);
+    }
+    if let Some(font) = anbani_fonts_11::find(key) {
+        return Some(font);
+    }
+    None
+}

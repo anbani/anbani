@@ -1,10 +1,11 @@
 load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+load(":font_deps.bzl", "FONT_DEPS")
 load(":ngram_deps.bzl", "NGRAM_DEPS")
 
 rattle_library(
     name = "anbani",
     const_eval = True,
-    deps = ["@rattle//library/std", "//anbani/ngram_engine:anbani_ngram_engine"] + NGRAM_DEPS,
+    deps = ["@rattle//library/std", "//anbani/font_engine:anbani_font_engine", "//anbani/ngram_engine:anbani_ngram_engine"] + FONT_DEPS + NGRAM_DEPS,
     visibility = ["//visibility:public"],
 )
 

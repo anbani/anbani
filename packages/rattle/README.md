@@ -44,7 +44,7 @@ The typed library surface includes script classification, additive numeric value
 - `anbani::phon::{syllables, syllabify, hyphenate, hyphen_breaks, ipa, ssml, harmonic, Hyphenation, Ipa}` for Georgian phonology
 - `anbani::morph::{decline, oblique_candidates, segment, analyze, conjugate, NounOptions, Stem}` for noun declension and curated verb paradigms
 - `anbani::lorem::Lorem` for repeatable seeded text and names
-- `anbani::art::{font, render, alphabet, FONTS}`, `art::colour` and `art::homoglyph` for TextArt and its color and glyph metadata
+- `anbani::art::{font, fonts, render, alphabet}`, `art::colour` and `art::homoglyph` for TextArt and its color and glyph metadata
 - `anbani::spell::Dawg::{from_bytes, contains, check}` for the optional licensed spell pack
 
 Numeric overflow is represented by `None`; conversion and Morse domain failures have typed errors. Conversion covers the positional and bicameral scripts, with sentence, verse and apostrophe capitalization controls. The normalized count table and Friedman ratio expose exact integer results alongside floating-point statistics.

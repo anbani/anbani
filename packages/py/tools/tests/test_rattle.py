@@ -160,8 +160,11 @@ class RattleDataTests(unittest.TestCase):
         actual_fonts = []
         for path, data in sorted(rattle.art_files(root).items()):
             self.assertLess(len(data), 500_000)
-            if path.parent.name == "fonts":
-                actual_fonts.append(data.decode().split("pub const VALUE: Font = ", 1)[1].removesuffix(";\n"))
+            if path.parent.name == "src" and path.name == f"{path.parent.parent.name}.rt":
+                group = re.findall(r"(?ms)^    (Font \{.*?^    \] \}),", data.decode())
+                self.assertIn(f"static FONTS: [Font; {len(group)}]", data.decode())
+                self.assertLessEqual(len(group), rattle.FONTS_PER_CHUNK)
+                actual_fonts.extend(group)
         self.assertEqual(actual_fonts, expected_fonts)
         reference = next(iter(morphology.render(root).values())).decode()
         expected_cells = reference.split("pub static CELLS:", 1)[1].split("= [", 1)[1].split("];", 1)[0].splitlines()

@@ -1,0 +1,54 @@
+#![targets("x86_64-linux")]
+
+//! The `TextArt` font type. The fonts themselves live in `font_chunks`, each group checked on its own.
+
+/// The `TextArt` class a font belongs to; it decides the column separator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// `BlockFont`: cells separated by one space.
+    Block,
+    /// `LineFont`: cells joined with no separator (box-drawing strokes meet).
+    Line,
+    /// `SampleFont`: the text interleaved with `჻`, no glyphs.
+    Sample,
+}
+
+/// One `TextArt` font.
+#[derive(Drop, Debug)]
+pub struct Font {
+    /// Slug used on the command line (`block-regular`).
+    pub key: &'static str,
+    /// `TextArt`'s key and title (`Anbani Block Regular`).
+    pub title: &'static str,
+    /// Author named in the font file.
+    pub author: &'static str,
+    /// Rows per glyph (0 for Sample Style).
+    pub height: usize,
+    /// Its `TextArt` class.
+    pub kind: Kind,
+    /// Glyph rows per letter, sorted by letter (Mtavruli, Asomtavruli, Latin capitals, digits, punctuation).
+    pub glyphs: &'static [(char, &'static [&'static str])],
+}
+
+impl Font {
+    /// The rows of a letter's glyph, if the font draws it. Letters are matched as `TextArt` stores them (upper case).
+    #[total]
+    pub fn glyph(&self, c: char) -> Option<&'static [&'static str]> {
+        self.glyphs.binary_search_by_key(&c, |(k, _)| *k).ok().map(|i| self.glyphs[i].1)
+    }
+
+    /// What stands between two columns of a row.
+    #[total]
+    pub fn separator(&self) -> &'static str {
+        match self.kind {
+            Kind::Block => " ",
+            Kind::Line | Kind::Sample => "",
+        }
+    }
+}
+
+/// A font in `fonts` by slug (case-insensitive) or by its `TextArt` title.
+#[total]
+pub fn find(fonts: &'static [Font], key: &str) -> Option<&'static Font> {
+    fonts.iter().find(|f| f.key.eq_ignore_ascii_case(key) || f.title == key)
+}
